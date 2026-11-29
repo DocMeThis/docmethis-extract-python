@@ -45,7 +45,7 @@ def test_module_and_class_positions_for_check_c7(tmp_path: Path) -> None:
 
 
 def test_cache_deserialization_accepts_records_without_c7_positions(tmp_path: Path) -> None:
-    """Legacy caches without module/docstring positions remain readable."""
+    """Current records can omit optional C7 positions while supplying required C12 facts."""
     source_file = tmp_path / "module.py"
     data = {
         "file_path": str(source_file),
@@ -62,6 +62,9 @@ def test_cache_deserialization_accepts_records_without_c7_positions(tmp_path: Pa
                 "visibility": "public",
                 "parent_module": "module",
                 "existing_docstring": None,
+                "attribute_inventory": None,
+                "effective_attribute_inventory": None,
+                "class_bindings": None,
             }
         ],
     }

@@ -24,7 +24,12 @@ from docmethis_extract_python.static_extraction.ast_inheritance import (
 from docmethis_extract_python.static_extraction.ast_metrics import compute_complexity, detect_io
 from docmethis_extract_python.static_extraction.ast_parser import parse_file_with_lines
 from docmethis_extract_python.static_extraction.ast_properties import extract_observable_properties
-from docmethis_extract_python.static_extraction.exceptions_ast import extract_exceptions
+from docmethis_extract_python.static_extraction.attribute_inventory import (
+    _DYNAMIC_NAMESPACES,
+    infer_attribute_inventory,
+    infer_class_bindings,
+)
+from docmethis_extract_python.static_extraction.exceptions_ast import exception_type_bindings, extract_exceptions
 from docmethis_extract_python.static_extraction.models import (
     MISSING_VALUE,
     SPECIAL_VALUE,
@@ -41,12 +46,14 @@ from docmethis_extract_python.static_extraction.models import (
     PropertyAccessor,
     Provenance,
     ResolvedTypes,
+    ReturnValueStatus,
     Signature,
     TypeInfo,
     Visibility,
     name_simple,
 )
-from docmethis_extract_python.static_extraction.normal_return import infer_normal_return_status
+from docmethis_extract_python.static_extraction.normal_return import infer_normal_return_status, infer_return_value_status
+from docmethis_extract_python.static_extraction.scopes import scope_bindings, walk_scope
 from docmethis_extract_python.static_extraction.source_code_extraction import (
     build_class_skeleton,
     build_module_skeleton,
@@ -541,7 +548,7 @@ def extract_module_record(  # noqa: PLR0913
         lines,
     )
 
-    return ModuleRecord(
+    record = ModuleRecord(
         file_path=source_path.resolve(),
         module_name=module_name,
         functions=visitor.function_records,
@@ -558,6 +565,16 @@ def extract_module_record(  # noqa: PLR0913
         source_code=source_module,
         file_hash=file_hash,
     )
+    if is_stub or visitor.has_dynamic_namespace:
+        for function in [*record.functions, *(method for class_ in record.classes for method in class_.methods)]:
+            function.return_value_status = ReturnValueStatus.UNKNOWN
+            function.normal_return_status = NormalReturnStatus.UNKNOWN
+            for exception in function.exceptions or ():
+                exception.exception_type_resolved = False
+        for class_ in record.classes:
+            class_.attribute_inventory = None
+            class_.class_bindings = None
+    return record
 
 
 class ExtractionVisitor(ast.NodeVisitor):
@@ -591,6 +608,8 @@ class ExtractionVisitor(ast.NodeVisitor):
         Top-level AST function nodes used by build_module_skeleton.
     top_level_class_nodes : list[ast.ClassDef]
         Top-level AST class nodes used by build_module_skeleton.
+    has_dynamic_namespace : bool
+        Whether module-level namespace access prevents closed implementation facts.
 
     """
 
@@ -622,6 +641,10 @@ class ExtractionVisitor(ast.NodeVisitor):
         self.function_records: list[FunctionRecord] = []
         self.classes: list[ClassRecord] = []
         self._class_stack: list[ClassRecord] = []
+        self._module_bound_names: set[str] = set()
+        self._exception_types: dict[str, str] = {}
+        self._future_annotations = False
+        self.has_dynamic_namespace = False
         self._cache_stubs: CacheStubs = CacheStubs()
         # Top-level AST nodes used by build_module_skeleton.
         self.top_level_function_nodes: list[ast.FunctionDef | ast.AsyncFunctionDef] = []
@@ -630,6 +653,25 @@ class ExtractionVisitor(ast.NodeVisitor):
         # One buffer stack entry is kept per scope (module, then nested classes),
         # so orphan overloads are finalized while their scope is active.
         self._overload_stack: list[dict[str, list[ast.FunctionDef | ast.AsyncFunctionDef]]] = [{}]
+
+    def visit_Module(self, node: ast.Module) -> None:
+        """Track module bindings without treating function locals as global decorator aliases.
+
+        Parameters
+        ----------
+        node : ast.Module
+            Module tree supplying bindings, annotation policy and definition-time namespace effects.
+
+        """
+        self._exception_types = exception_type_bindings(node)
+        _, self._future_annotations = _extract_module_imports(node)
+        self._module_bound_names = set(scope_bindings(node.body, include_annotations=not self._future_annotations))
+        if "*" in self._module_bound_names:
+            self._module_bound_names.update(("property", "classmethod", "staticmethod"))
+        for child in walk_scope(node.body, include_annotations=not self._future_annotations):
+            if isinstance(child, ast.Name) and child.id in _DYNAMIC_NAMESPACES:
+                self.has_dynamic_namespace = True
+        self.generic_visit(node)
 
     def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
         """Visit a synchronous function definition.
@@ -664,6 +706,11 @@ class ExtractionVisitor(ast.NodeVisitor):
         """
         qualified_name = self._global_qualified_name(node.name)
         is_top_level = not self._class_stack
+        if any(
+            isinstance(child, ast.Name) and child.id in {"globals", "exec", "eval"}
+            for child in walk_scope(node.body, include_annotations=not self._future_annotations)
+        ):
+            self.has_dynamic_namespace = True
 
         record = ClassRecord(
             qualified_name=qualified_name,
@@ -680,11 +727,21 @@ class ExtractionVisitor(ast.NodeVisitor):
             hierarchy=prepare_class_hierarchy(node, mixin_max_methods=self._mixin_max_methods),
             class_attributes=extract_class_attributes(node),
             instance_attributes=extract_instance_attributes(node),
+            class_bindings=infer_class_bindings(node, future_annotations=self._future_annotations),
+        )
+        record.attribute_inventory = infer_attribute_inventory(
+            node, record, module_bound_names=self._module_bound_names, future_annotations=self._future_annotations
         )
 
         self._class_stack.append(record)
         self._overload_stack.append({})
+        previous_exception_types = self._exception_types
+        type_parameters = {parameter.name for parameter in node.type_params}
+        self._exception_types = {
+            name: canonical for name, canonical in self._exception_types.items() if name.split(".")[0] not in type_parameters
+        }
         self.generic_visit(node)
+        self._exception_types = previous_exception_types
         self._finalize_overloads()
         self._overload_stack.pop()
         self._class_stack.pop()
@@ -731,7 +788,7 @@ class ExtractionVisitor(ast.NodeVisitor):
             base_types, node, self.source_path, self.module_name, parent_classes, cache=self._cache_stubs
         )
 
-        exceptions, except_blocks = extract_exceptions(node)
+        exceptions, except_blocks = extract_exceptions(node, known_exception_types=self._exception_types)
         properties = extract_observable_properties(node)
 
         record = FunctionRecord(
@@ -758,6 +815,7 @@ class ExtractionVisitor(ast.NodeVisitor):
             io_effects_confidence=Confidence.EXPLICIT,
             source_code=extract_source_function(node, self._lines) if self._lines else None,
             normal_return_status=(NormalReturnStatus.UNKNOWN if overloads is not None else infer_normal_return_status(node)),
+            return_value_status=(ReturnValueStatus.UNKNOWN if overloads is not None else infer_return_value_status(node)),
             exceptions=exceptions,
             exceptions_confidence=Confidence.EXPLICIT,
             except_blocks=except_blocks,

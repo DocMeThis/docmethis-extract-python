@@ -159,7 +159,8 @@ recomputes project passes while allowing reuse of unchanged raw modules.
 
 ## Extracted Model
 
-The public root package exposes the core record types:
+The inter-package API in `docmethis_extract_python.api` exposes the core record
+types and their related enum contracts:
 
 | Export | Purpose |
 | --- | --- |
@@ -168,6 +169,7 @@ The public root package exposes the core record types:
 | `FunctionRecord` | A function or method with progressive analysis fields |
 | `ProjectRecord` | The complete project-level result |
 | `NormalReturnStatus` | Conservative `possible`, `proven_absent` or `unknown` normal-return status |
+| `ReturnValueStatus` | Independent `possible`, `proven_absent` or `unknown` non-None value production status |
 | `Confidence` | Confidence of an extracted or inferred field |
 | `Provenance` | Origin of a field, such as annotation, test or callgraph |
 | `Visibility` | Public, protected or private visibility |
@@ -178,7 +180,7 @@ The broader inter-package surface in `docmethis_extract_python.api` also
 provides configuration loading, module extraction, callgraph construction,
 function iteration, import traversal and JSON serialization helpers.
 
-`serialize_project()` emits a JSON object with `schema_version = 4`.
+`serialize_project()` emits a JSON object with `schema_version = 5`.
 `deserialize_project_record()` reconstructs a `ProjectRecord` from that
 representation:
 
@@ -188,6 +190,66 @@ opaque control flow and unsupported cases remain `unknown`, while a possible
 explicit or implicit return is `possible`. This fact is independent of the
 function's return annotation and does not judge whether that annotation is
 valid Python.
+
+Each function also exposes `return_value_status`, independently of its return
+annotation. An ordinary implicit return or `return None` can complete normally
+while producing no non-None value. A reachable literal/container result is
+`possible`; an opaque result such as `return helper()` stays `unknown`.
+Both classifications share the control-flow walker, including branch, loop,
+handler and `finally` exits. Decorated functions, generators and unsupported
+flow remain conservative. Stubs and dynamic module namespaces do not provide
+closed implementation facts.
+
+Each class carries two optional member inventories:
+
+- `attribute_inventory` is a local over-approximation built from declarations,
+  direct receiver references/writes, properties, method names and literal
+  `__slots__`. It does not change the existing `class_attributes` or
+  `instance_attributes` lists.
+- `effective_attribute_inventory` is recomputed after inheritance resolution,
+  combining local facts, known ancestors and implicit Python members of both
+  instances (`object`) and class objects (`type`, including `__name__` and
+  `__mro__`). It is not copied back into the local inventory or saved as an
+  enriched raw cache.
+
+`None` means an inventory is incomplete and cannot establish that a name is
+absent. Known members are not filtered by downstream visibility or path policy.
+An unresolved ancestor, dynamic access hook, escaped receiver, opaque class
+descriptor or decorator prevents completeness. Only supported literal class
+bindings and unshadowed native member decorators are accepted as closed facts;
+compound class bodies remain unknown. Receiver reads also preserve possible
+injected fields rather than treating them as missing declarations.
+
+Definition-time defaults are inspected in their enclosing namespace, including
+keyword-only defaults and nested lambda defaults. Dynamic namespace access or
+assignment expressions there prevent completeness. Deferred lambda bodies are
+kept in their own scope; future-stringized annotations are not executed at definition time.
+
+`ClassRecord.class_bindings` records non-method namespace writes as ordered
+`ClassBinding(name, line_start, is_opaque)` facts. An annotation without a value
+does not replace a runtime binding. Literal replacements are distinguished from
+opaque values; `None` means the binding sequence is incomplete. Lexically defined
+methods remain in `methods`, including definitions subsequently replaced.
+
+`ExceptionRecord.exception_type_resolved` distinguishes a proven exception-class
+binding from the spelling of a raised expression. It defaults to false and stays
+false for unresolved variables, parameters and exception factories. Unshadowed
+builtins, explicit builtin imports and supported local exception hierarchies can
+establish the type without importing project code. Propagation and deduplication
+preserve the distinction, including when two facts have the same textual name.
+Renamed class aliases remain unresolved until their documentary identities can
+be compared without mistaking different spellings for different exception types.
+
+These are static facts about the supported source model, not a guarantee against
+arbitrary external runtime mutation. Project code is never imported or executed
+to resolve an inventory. C12 consumers must retain the distinction between an
+incomplete inventory and an established absence.
+
+Raw caches use schema 11 and are invalidated when an older fingerprint is found.
+Project schema 6 requires the new fields explicitly: malformed inventories, bindings,
+type-resolution evidence and unknown value-status tokens are rejected instead of
+being converted into negative facts. Changing only a parent recomputes the child's effective inventory even
+when the child's raw record is restored from cache.
 
 ```python
 import json

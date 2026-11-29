@@ -53,6 +53,8 @@ def test_inter_package_api_is_available() -> None:
     )
     assert callable(api.iter_functions)
     assert api.NormalReturnStatus.PROVEN_ABSENT.value == "proven_absent"
+    assert api.ReturnValueStatus.PROVEN_ABSENT.value == "proven_absent"
+    assert "ReturnValueStatus" in api.__all__
     assert callable(api.serialize_project)
     assert callable(api.deserialize_project_record)
     assert api.utc_now_iso().endswith("Z")

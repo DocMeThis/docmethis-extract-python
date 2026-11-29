@@ -7,9 +7,9 @@ from __future__ import annotations
 import ast
 from enum import Enum, auto
 
-from docmethis_extract_python.static_extraction.models import NormalReturnStatus
+from docmethis_extract_python.static_extraction.models import NormalReturnStatus, ReturnValueStatus
 
-__all__ = ["infer_normal_return_status"]
+__all__ = ["infer_normal_return_status", "infer_return_value_status"]
 
 
 class _Exit(Enum):
@@ -19,9 +19,12 @@ class _Exit(Enum):
     ----------
     NORMAL
         A class attribute of the enum class _Exit representing the NORMAL structural exit kind. Its value is produced by auto().
-    RETURN
-        A class attribute of the enum member _Exit.RETURN that represents the structural exit kind for a return statement observed
-        while walking a function body.
+    RETURN_NONE
+        An explicit bare return or a return of None.
+    RETURN_VALUE
+        A return expression known to produce a non-None value if it completes.
+    RETURN_UNKNOWN
+        A return expression whose value cannot be determined statically.
     RAISE
         A class attribute of the _Exit enumeration representing the structural exit kind for a raise statement.
     BREAK
@@ -36,11 +39,16 @@ class _Exit(Enum):
     """
 
     NORMAL = auto()
-    RETURN = auto()
+    RETURN_NONE = auto()
+    RETURN_VALUE = auto()
+    RETURN_UNKNOWN = auto()
     RAISE = auto()
     BREAK = auto()
     CONTINUE = auto()
     UNKNOWN = auto()
+
+
+_RETURN_EXITS = frozenset({_Exit.RETURN_NONE, _Exit.RETURN_VALUE, _Exit.RETURN_UNKNOWN})
 
 
 def infer_normal_return_status(node: ast.FunctionDef | ast.AsyncFunctionDef) -> NormalReturnStatus:
@@ -67,11 +75,81 @@ def infer_normal_return_status(node: ast.FunctionDef | ast.AsyncFunctionDef) -> 
         return NormalReturnStatus.UNKNOWN
 
     exits = _block(node.body)
-    if _Exit.NORMAL in exits or _Exit.RETURN in exits:
+    if _Exit.NORMAL in exits or exits & _RETURN_EXITS:
         return NormalReturnStatus.POSSIBLE
     if _Exit.UNKNOWN in exits or _Exit.BREAK in exits or _Exit.CONTINUE in exits:
         return NormalReturnStatus.UNKNOWN
     return NormalReturnStatus.PROVEN_ABSENT
+
+
+def infer_return_value_status(node: ast.FunctionDef | ast.AsyncFunctionDef) -> ReturnValueStatus:
+    """Classify value production using the same reachable exits as normal-return analysis.
+
+    Parameters
+    ----------
+    node : ast.FunctionDef | ast.AsyncFunctionDef
+        Function body to inspect without executing calls or trusting its annotation.
+
+    Returns
+    -------
+    ReturnValueStatus
+        Possible for a reachable non-None result, unknown for opaque expressions or control flow,
+        and proven absent only when supported exits produce no value.
+
+    """
+    if node.decorator_list or _contains_yield(node.body):
+        return ReturnValueStatus.UNKNOWN
+    if any(
+        isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Constant) and statement.value.value is Ellipsis
+        for statement in node.body
+    ):
+        return ReturnValueStatus.UNKNOWN
+    exits = _block(node.body)
+    if _Exit.RETURN_VALUE in exits:
+        return ReturnValueStatus.POSSIBLE
+    if exits & {_Exit.RETURN_UNKNOWN, _Exit.UNKNOWN, _Exit.BREAK, _Exit.CONTINUE}:
+        return ReturnValueStatus.UNKNOWN
+    return ReturnValueStatus.PROVEN_ABSENT
+
+
+def _return_exits(value: ast.expr | None) -> set[_Exit]:
+    """Classify the result of one return expression without inferring opaque calls.
+
+    Parameters
+    ----------
+    value : ast.expr | None
+        Expression of a return statement, or None for a bare return.
+
+    Returns
+    -------
+    set[_Exit]
+        None, non-None, or unknown return outcomes for the expression.
+
+    """
+    if value is None or (isinstance(value, ast.Constant) and value.value is None):
+        return {_Exit.RETURN_NONE}
+    if isinstance(value, ast.IfExp):
+        truth = _constant_truth(value.test)
+        if truth is not None:
+            return _return_exits(value.body if truth else value.orelse)
+        return _return_exits(value.body) | _return_exits(value.orelse)
+    if isinstance(value, ast.NamedExpr):
+        return _return_exits(value.value)
+    known_value = isinstance(
+        value,
+        ast.Constant
+        | ast.List
+        | ast.Tuple
+        | ast.Set
+        | ast.Dict
+        | ast.JoinedStr
+        | ast.Lambda
+        | ast.GeneratorExp
+        | ast.ListComp
+        | ast.SetComp
+        | ast.DictComp,
+    ) or (isinstance(value, ast.UnaryOp) and isinstance(value.op, ast.Not))
+    return {_Exit.RETURN_VALUE if known_value else _Exit.RETURN_UNKNOWN}
 
 
 def _block(statements: list[ast.stmt]) -> set[_Exit]:
@@ -108,29 +186,17 @@ def _statement(node: ast.stmt) -> set[_Exit]:  # noqa: C901, PLR0911 - exhaustiv
     Parameters
     ----------
     node : ast.stmt
-        Accepts a single positional-or-keyword argument named node, annotated as an ast.stmt. Returns a set of _Exit values
-        describing conservative exits for that statement, determined by its AST node type: Return yields RETURN; Raise yields
-        RAISE; Break yields BREAK; Continue yields CONTINUE; If yields the union of the exits of its body block and, when an else
-        clause exists, its orelse block, otherwise NORMAL; While, For/AsyncFor, Try, and Match delegate to their respective
-        helpers; TryStar, With, and AsyncWith yield UNKNOWN; Assert yields NORMAL and RAISE; Pass, Expr, Assign, AnnAssign,
-        AugAssign, Delete, Import, ImportFrom, Global, Nonlocal, FunctionDef, AsyncFunctionDef, and ClassDef yield NORMAL; any
-        other statement yields UNKNOWN.
+        Statement to classify, delegating structured control flow to its corresponding helper.
 
     Returns
     -------
     set[_Exit]
-        Returns a set containing a conservative exit classification for the given statement. Returns {_Exit.RETURN} for a return
-        statement, {_Exit.RAISE} for a raise statement, {_Exit.BREAK} for a break statement, and {_Exit.CONTINUE} for a continue
-        statement. For an if statement, returns the union of the exits of its body block and either its orelse block exits or
-        {_Exit.NORMAL} when there is no orelse. For while, for/async-for, try, and match statements, returns the result of the
-        corresponding helper. For try-star, with, or async-with statements, returns {_Exit.UNKNOWN}. For an assert statement,
-        returns {_Exit.NORMAL, _Exit.RAISE}. For pass, expression, assignment, annotated assignment, augmented assignment, delete,
-        import, import-from, global, nonlocal, function definition, async function definition, or class definition statements,
-        returns {_Exit.NORMAL}. Otherwise returns {_Exit.UNKNOWN}.
+        Reachable fallthrough, classified return, raise, loop-control or unknown exits. Return outcomes distinguish None,
+        non-None values and opaque expressions while all remain normal returns for the existing classifier.
 
     """
     if isinstance(node, ast.Return):
-        return {_Exit.RETURN}
+        return _return_exits(node.value)
     if isinstance(node, ast.Raise):
         return {_Exit.RAISE}
     if isinstance(node, ast.Break):
@@ -138,7 +204,7 @@ def _statement(node: ast.stmt) -> set[_Exit]:  # noqa: C901, PLR0911 - exhaustiv
     if isinstance(node, ast.Continue):
         return {_Exit.CONTINUE}
     if isinstance(node, ast.If):
-        return _block(node.body) | (_block(node.orelse) if node.orelse else {_Exit.NORMAL})
+        return _if(node)
     if isinstance(node, ast.While):
         return _while(node)
     if isinstance(node, ast.For | ast.AsyncFor):
@@ -171,6 +237,26 @@ def _statement(node: ast.stmt) -> set[_Exit]:  # noqa: C901, PLR0911 - exhaustiv
     return {_Exit.UNKNOWN}
 
 
+def _if(node: ast.If) -> set[_Exit]:
+    """Keep both branches unless a literal test establishes which one is reachable.
+
+    Parameters
+    ----------
+    node : ast.If
+        Conditional statement whose literal test and branch exits are inspected.
+
+    Returns
+    -------
+    set[_Exit]
+        Exit kinds from the selected branch, or both branches when the test is unknown.
+
+    """
+    truth = _constant_truth(node.test)
+    if truth is not None:
+        return _block(node.body if truth else node.orelse)
+    return _block(node.body) | (_block(node.orelse) if node.orelse else {_Exit.NORMAL})
+
+
 def _while(node: ast.While) -> set[_Exit]:
     """Handle loops only when a literal test proves they execute at least once.
 
@@ -195,7 +281,7 @@ def _while(node: ast.While) -> set[_Exit]:
     if test_value is False:
         return else_exits
 
-    exits = {outcome for outcome in body_exits if outcome in {_Exit.RETURN, _Exit.RAISE, _Exit.UNKNOWN, _Exit.BREAK}}
+    exits = body_exits & (_RETURN_EXITS | {_Exit.RAISE, _Exit.UNKNOWN, _Exit.BREAK})
     if _Exit.BREAK in exits:
         exits.remove(_Exit.BREAK)
         exits.add(_Exit.NORMAL)
@@ -224,7 +310,7 @@ def _for(node: ast.For | ast.AsyncFor) -> set[_Exit]:
     """
     body_exits = _block(node.body)
     exits = _block(node.orelse) if node.orelse else {_Exit.NORMAL}
-    exits.update(outcome for outcome in body_exits if outcome in {_Exit.RETURN, _Exit.RAISE, _Exit.UNKNOWN})
+    exits.update(body_exits & (_RETURN_EXITS | {_Exit.RAISE, _Exit.UNKNOWN}))
     if _Exit.BREAK in body_exits:
         exits.add(_Exit.NORMAL)
     return exits
