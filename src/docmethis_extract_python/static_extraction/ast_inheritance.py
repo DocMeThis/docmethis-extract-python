@@ -17,6 +17,7 @@ import sys
 from collections import deque
 from typing import TYPE_CHECKING
 
+from docmethis_extract_python.static_extraction.attribute_inventory import complete_attribute_inventories
 from docmethis_extract_python.static_extraction.models import (
     ClassHierarchy,
     ClassRecord,
@@ -1178,3 +1179,4 @@ def analyze_inheritance_project(project_record: ProjectRecord) -> None:
         for class_ in module.classes:
             classify_methods(class_, index)
     _detect_protocols_project(project_record, index)
+    complete_attribute_inventories(index)

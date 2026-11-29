@@ -66,6 +66,7 @@ def _exc(
         is_reraise=is_reraise,
         chained_from=False,
         condition=condition,
+        exception_type_resolved=True,
     )
 
 

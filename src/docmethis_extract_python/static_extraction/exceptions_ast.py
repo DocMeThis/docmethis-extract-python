@@ -13,14 +13,104 @@ Do not speculate about possible exceptions.
 from __future__ import annotations
 
 import ast
+import builtins
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
 from docmethis_extract_python.static_extraction.models import ExceptBlock, ExceptionRecord, RaisedCondition
+from docmethis_extract_python.static_extraction.scopes import scope_bindings, walk_scope
 
-__all__ = ["extract_exceptions"]
+__all__ = ["exception_type_bindings", "extract_exceptions"]
+
+_BUILTIN_EXCEPTION_TYPES = {
+    name: name
+    for name, value in vars(builtins).items()
+    if isinstance(value, type) and issubclass(value, BaseException) and value.__name__ == name
+}
+
+
+def _builtin_exception_aliases(node: ast.AST) -> dict[str, str]:
+    """Resolve explicit imports from the interpreter's builtin namespace only.
+
+    Parameters
+    ----------
+    node : ast.AST
+        Import statement to inspect for supported builtin exception bindings.
+
+    Returns
+    -------
+    dict[str, str]
+        Supported imported names mapped to canonical exception names, or an empty mapping.
+
+    """
+    if isinstance(node, ast.ImportFrom) and node.module == "builtins" and not node.level:
+        return {
+            alias.asname or alias.name: _BUILTIN_EXCEPTION_TYPES[alias.name]
+            for alias in node.names
+            if alias.name in _BUILTIN_EXCEPTION_TYPES and (alias.asname is None or alias.asname == alias.name)
+        }
+    if isinstance(node, ast.Import):
+        return {
+            f"{alias.asname or alias.name}.{name}": canonical
+            for alias in node.names
+            if alias.name == "builtins"
+            for name, canonical in _BUILTIN_EXCEPTION_TYPES.items()
+        }
+    return {}
+
+
+def exception_type_bindings(node: ast.Module) -> dict[str, str]:
+    """Identify unshadowed builtins and simple local exception classes without executing project code.
+
+    Parameters
+    ----------
+    node : ast.Module
+        Module tree supplying namespace writes, imports and local exception classes.
+
+    Returns
+    -------
+    dict[str, str]
+        Established exception-class bindings mapped to their canonical names.
+
+    """
+    bindings = scope_bindings(node.body)
+    if "*" in bindings:
+        return {}
+    known = {name: canonical for name, canonical in _BUILTIN_EXCEPTION_TYPES.items() if name not in bindings}
+    for name, definitions in bindings.items():
+        if len(definitions) != 1:
+            continue
+        known.update(
+            {
+                alias: canonical
+                for alias, canonical in _builtin_exception_aliases(definitions[0]).items()
+                if alias.split(".")[0] == name
+            }
+        )
+    candidates = [
+        definition
+        for definition in node.body
+        if isinstance(definition, ast.ClassDef)
+        and len(bindings[definition.name]) == 1
+        and not definition.decorator_list
+        and not definition.keywords
+        and "__new__" not in scope_bindings(definition.body)
+    ]
+    # ponytail: closed local/canonical builtin types only; resolve renamed aliases and factory returns when needed.
+    while candidates:
+        resolved = [
+            definition
+            for definition in candidates
+            if definition.bases and all(ast.unparse(base) in known for base in definition.bases)
+        ]
+        if not resolved:
+            break
+        for definition in resolved:
+            known[definition.name] = definition.name
+            candidates.remove(definition)
+    return known
 
 
 # ---------------------------------------------------------------------------
@@ -169,26 +259,50 @@ def _exception_record(
     raise_node: ast.Raise,
     handler: ast.ExceptHandler | None,
     condition: RaisedCondition | None,
+    known_types: dict[str, str],
 ) -> ExceptionRecord:
-    """Build one local exception record from a raise statement."""
+    """Build one local exception record from a raise statement.
+
+    Parameters
+    ----------
+    raise_node : ast.Raise
+        Explicit raise statement to represent.
+    handler : ast.ExceptHandler | None
+        Enclosing handler used to interpret a bare re-raise, when available.
+    condition : RaisedCondition | None
+        Supported branch condition attached to this raise.
+    known_types : dict[str, str]
+        Proven exception-class bindings in the function's lexical scope.
+
+    Returns
+    -------
+    ExceptionRecord
+        Local raise fact retaining its source line, condition and type-resolution status.
+
+    """
     if raise_node.exc is None:
         types = _enclosing_handler_types(handler) if handler is not None else []
         exc_type = types[0] if len(types) == 1 else "<unknown>"
         return ExceptionRecord(
-            exception_type=exc_type,
+            exception_type=known_types.get(exc_type, exc_type),
             message=None,
             raise_line=raise_node.lineno,
             is_reraise=True,
             chained_from=False,
             condition=condition,
+            exception_type_resolved=exc_type in known_types,
         )
+    expression = raise_node.exc.func if isinstance(raise_node.exc, ast.Call) else raise_node.exc
+    resolved = isinstance(expression, (ast.Name, ast.Attribute)) and ast.unparse(expression) in known_types
+    exc_type = _exception_type(raise_node.exc)
     return ExceptionRecord(
-        exception_type=_exception_type(raise_node.exc),
+        exception_type=known_types[ast.unparse(expression)] if resolved else exc_type,
         message=_exception_message(raise_node.exc),
         raise_line=raise_node.lineno,
         is_reraise=False,
         chained_from=raise_node.cause is not None,
         condition=condition,
+        exception_type_resolved=resolved,
     )
 
 
@@ -199,6 +313,7 @@ def _exception_record(
 
 def _walk_with_conditions(
     node: ast.FunctionDef | ast.AsyncFunctionDef,
+    known_types: dict[str, str],
 ) -> Iterator[ExceptionRecord]:
     """Yield ExceptionRecords and attach conditions to deterministic if branches.
 
@@ -207,6 +322,8 @@ def _walk_with_conditions(
     node : ast.FunctionDef | ast.AsyncFunctionDef
         The AST node representing the function or async function definition whose body is traversed to collect exception records
         and propagate guard conditions.
+    known_types : dict[str, str]
+        Exception classes proven in this lexical scope, mapped to canonical names.
 
     Returns
     -------
@@ -225,7 +342,7 @@ def _walk_with_conditions(
             continue
 
         if isinstance(current, ast.Raise):
-            yield _exception_record(current, handler, parent_condition)
+            yield _exception_record(current, handler, parent_condition, known_types)
             continue
 
         if isinstance(current, ast.If):
@@ -396,6 +513,8 @@ def _extract_except_blocks(
 
 def extract_exceptions(
     node: ast.FunctionDef | ast.AsyncFunctionDef,
+    *,
+    known_exception_types: dict[str, str] | None = None,
 ) -> tuple[list[ExceptionRecord], list[ExceptBlock]]:
     """Extract raised exceptions and except blocks from a function body.
 
@@ -409,6 +528,8 @@ def extract_exceptions(
     ----------
     node : ast.FunctionDef | ast.AsyncFunctionDef
         The AST node representing the function or async function whose body is inspected for raised exceptions and except blocks.
+    known_exception_types : dict[str, str] | None = None
+        Proven exception-class bindings in the enclosing module; omitted context recognizes unshadowed builtins only.
 
     Returns
     -------
@@ -417,6 +538,18 @@ def extract_exceptions(
         and the second holds ExceptBlock objects for each except handler, including reraise and swallow state.
 
     """
-    exceptions = list(_walk_with_conditions(node))
+    arguments = [*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs]
+    arguments.extend(argument for argument in (node.args.vararg, node.args.kwarg) if argument is not None)
+    bindings = scope_bindings([*node.body, *arguments, *node.type_params])
+    known = _BUILTIN_EXCEPTION_TYPES if known_exception_types is None else known_exception_types
+    known = {name: canonical for name, canonical in known.items() if name.split(".")[0] not in bindings}
+    if "*" in bindings or any(
+        isinstance(child, ast.Name) and child.id in {"exec", "eval", "locals", "globals", "vars"}
+        for child in walk_scope(node.body)
+    ):
+        known = {}
+    exceptions = list(_walk_with_conditions(node, known))
     blocks = _extract_except_blocks(node)
+    for block in blocks:
+        block.caught_types = [known.get(name, name) for name in block.caught_types]
     return exceptions, blocks

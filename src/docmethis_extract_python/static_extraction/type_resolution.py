@@ -1022,7 +1022,7 @@ def _is_caught(exc_type: str, caught: frozenset[str]) -> bool:
     return exc_type in caught or "*" in caught
 
 
-def _is_caught_at(fn: FunctionRecord, exc_type: str, line: int) -> bool:
+def _is_caught_at(fn: FunctionRecord, exc_type: str, line: int, *, exception_type_resolved: bool = True) -> bool:
     """Return whether an exception is caught at a specific source line.
 
     Handler ranges are used when available. Older records may not contain a
@@ -1037,6 +1037,8 @@ def _is_caught_at(fn: FunctionRecord, exc_type: str, line: int) -> bool:
         Exception type to match.
     line : int
         Source line where the exception is raised or the call is made.
+    exception_type_resolved : bool = True
+        Whether exact type matching is established; unresolved expressions are absorbed only by a bare handler.
 
     Returns
     -------
@@ -1049,6 +1051,8 @@ def _is_caught_at(fn: FunctionRecord, exc_type: str, line: int) -> bool:
             continue
         if block.try_start and block.try_end and not block.try_start <= line <= block.try_end:
             continue
+        if not exception_type_resolved and block.caught_types:
+            continue
         caught = (
             frozenset({"*"})
             if not block.caught_types or _CATCH_ALL_TYPES.intersection(block.caught_types)
@@ -1059,7 +1063,7 @@ def _is_caught_at(fn: FunctionRecord, exc_type: str, line: int) -> bool:
     return False
 
 
-_ExceptionIdentity = tuple[str, str | None, bool, bool, str | None, Provenance]
+_ExceptionIdentity = tuple[str, str | None, bool, bool, str | None, Provenance, bool]
 
 
 def _exception_identity(
@@ -1074,6 +1078,7 @@ def _exception_identity(
         exception.chained_from,
         condition,
         exception.provenance,
+        exception.exception_type_resolved,
     )
 
 
@@ -1085,7 +1090,9 @@ def exception_escapes(function_record: FunctionRecord, exception: ExceptionRecor
     """
     if exception.provenance is Provenance.CALLGRAPH_PROPAGATION:
         return True
-    return not _is_caught_at(function_record, exception.exception_type, exception.raise_line)
+    return not _is_caught_at(
+        function_record, exception.exception_type, exception.raise_line, exception_type_resolved=exception.exception_type_resolved
+    )
 
 
 def _add_propagated_exception(
@@ -1124,6 +1131,7 @@ def _add_propagated_exception(
         condition=source.condition,
         provenance=Provenance.CALLGRAPH_PROPAGATION,
         propagation_depth=depth,
+        exception_type_resolved=source.exception_type_resolved,
     )
     identity = _exception_identity(propagated)
     if identity in existing:
@@ -1198,7 +1206,13 @@ def propagate_exceptions_via_callgraph(  # noqa: C901 - bounded paths, cycle che
             if path:
                 for exception in source_exceptions[current]:
                     if exception_escapes(index_fn[current], exception) and all(
-                        not _is_caught_at(index_fn[ancestor], exception.exception_type, line) for ancestor, line in path
+                        not _is_caught_at(
+                            index_fn[ancestor],
+                            exception.exception_type,
+                            line,
+                            exception_type_resolved=exception.exception_type_resolved,
+                        )
+                        for ancestor, line in path
                     ):
                         _add_propagated_exception(fn, exception, path[0][1], existing, len(path))
             if len(path) >= max_depth:

@@ -1,6 +1,6 @@
 [project]
 name = "docmethis-extract-python"
-version = "0.1.1"
+version = "0.1.2"
 description = "Static Python project extraction for DocMeThis."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -75,12 +75,15 @@ patterns = [
     "src/docmethis_extract_python/static_extraction/__init__.py",
     "src/docmethis_extract_python/static_extraction/models.py",
     "src/docmethis_extract_python/static_extraction/normal_return.py",
+    "src/docmethis_extract_python/static_extraction/attribute_inventory.py",
+    "src/docmethis_extract_python/static_extraction/scopes.py",
     "src/docmethis_extract_python/static_extraction/cache.py",
     "src/docmethis_extract_python/static_extraction/configuration.py",
     "src/docmethis_extract_python/config/exclusions.toml",
     "tests/test_public_contract.py",
     "tests/static_extraction/test_models.py",
     "tests/static_extraction/test_normal_return.py",
+    "tests/static_extraction/test_c12_phase1_facts.py",
     "tests/static_extraction/test_cache.py",
     "tests/static_extraction/test_configuration.py",
     "tests/static_extraction/test_c7_positions.py",

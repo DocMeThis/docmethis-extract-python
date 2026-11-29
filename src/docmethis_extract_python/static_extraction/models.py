@@ -12,6 +12,7 @@ from __future__ import annotations
 import enum
 import json
 from dataclasses import asdict, dataclass, field
+from keyword import iskeyword
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -85,6 +86,25 @@ class NormalReturnStatus(enum.StrEnum):
         Class attribute PROVEN_ABSENT of NormalReturnStatus, a StrEnum member with value "proven_absent".
     UNKNOWN
         A string enum whose members are POSSIBLE, PROVEN_ABSENT, and UNKNOWN.
+
+    """
+
+    POSSIBLE = "possible"
+    PROVEN_ABSENT = "proven_absent"
+    UNKNOWN = "unknown"
+
+
+class ReturnValueStatus(enum.StrEnum):
+    """Conservative finding about production of a value other than None.
+
+    Attributes
+    ----------
+    POSSIBLE
+        A reachable return expression can produce a non-None value.
+    PROVEN_ABSENT
+        Supported control flow cannot produce a non-None value.
+    UNKNOWN
+        Opaque return expressions or unsupported behavior prevent a conclusion.
 
     """
 
@@ -495,6 +515,8 @@ class ExceptionRecord:
     propagation_depth : int | None
         Minimum call distance: zero for local raises, positive for propagated facts.
         Omission initializes local facts at zero and propagated facts at one.
+    exception_type_resolved : bool
+        Whether the raised expression is established as an exception class, rather than merely a valid identifier.
 
     """
 
@@ -506,10 +528,21 @@ class ExceptionRecord:
     condition: RaisedCondition | None = None  # present on a deterministic if branch
     provenance: Provenance = Provenance.LOCAL_INFERENCE  # it.8: CALLGRAPH_PROPAGATION when propagated
     propagation_depth: int | None = None
+    exception_type_resolved: bool = False
 
     def __post_init__(self) -> None:
-        """Keep the minimum call distance explicit, with local raises at zero."""
+        """Keep the minimum call distance explicit, with local raises at zero.
+
+        Raises
+        ------
+        ValueError
+            If the type-resolution status is not a bool or the propagation depth is invalid for the provenance.
+
+        """
         self.provenance = Provenance(self.provenance)
+        if type(self.exception_type_resolved) is not bool:
+            message = "exception_type_resolved must be a bool."
+            raise ValueError(message)
         if self.propagation_depth is None:
             self.propagation_depth = 1 if self.provenance is Provenance.CALLGRAPH_PROPAGATION else 0
         if type(self.propagation_depth) is not int or self.propagation_depth < 0:
@@ -899,6 +932,8 @@ class FunctionRecord:
         Source code
     normal_return_status : NormalReturnStatus
         Conservative control-flow result: a normal return is possible, proven absent, or unknown.
+    return_value_status : ReturnValueStatus
+        Whether a non-None value can be produced, independently of the annotation and normal-return status.
     exceptions : list[ExceptionRecord] | None
         Exceptions
     exceptions_confidence : Confidence
@@ -982,6 +1017,7 @@ class FunctionRecord:
 
     source_code: str | None = None
     normal_return_status: NormalReturnStatus = NormalReturnStatus.UNKNOWN
+    return_value_status: ReturnValueStatus = ReturnValueStatus.UNKNOWN
 
     exceptions: list[ExceptionRecord] | None = None
     exceptions_confidence: Confidence = field(default=Confidence.ABSENT)
@@ -1020,6 +1056,45 @@ class FunctionRecord:
     from_cache: bool = False
     file_hash: str = ""
     analysis_timestamp: str = ""
+
+
+@dataclass
+class ClassBinding:
+    """An explicit non-method write in a class namespace, ordered with its method definitions.
+
+    Attributes
+    ----------
+    name : str
+        Name replaced by the write.
+    line_start : int
+        Source line of the assignment or nested class definition.
+    is_opaque : bool
+        Whether the replacement's callable behavior is unknown; false denotes a known literal binding.
+
+    """
+
+    name: str
+    line_start: int
+    is_opaque: bool
+
+    def __post_init__(self) -> None:
+        """Validate persisted writes without guessing names, order or replacement behavior.
+
+        Raises
+        ------
+        ValueError
+            If the name is not a Python identifier, the line is not a positive integer or the opaque status is not a bool.
+
+        """
+        if not isinstance(self.name, str) or not self.name.isidentifier() or iskeyword(self.name):
+            message = "ClassBinding.name must be a Python identifier."
+            raise ValueError(message)
+        if type(self.line_start) is not int or self.line_start < 1:
+            message = "ClassBinding.line_start must be a positive integer."
+            raise ValueError(message)
+        if type(self.is_opaque) is not bool:
+            message = "ClassBinding.is_opaque must be a bool."
+            raise ValueError(message)
 
 
 @dataclass
@@ -1062,6 +1137,12 @@ class ClassRecord:
         Defined directly in the class body
     instance_attributes : list[str]
         Detected through self.x = ...
+    attribute_inventory : list[str] | None
+        Conservative local member inventory; None means dynamic or unsupported definitions prevent completeness.
+    effective_attribute_inventory : list[str] | None
+        Local and inherited members after project passes; None means absence cannot be established.
+    class_bindings : list[ClassBinding] | None
+        Explicit non-method namespace writes; None means the source binding order is incomplete.
     inherited_methods : list[FunctionRecord]
         Inherited methods
     from_cache : bool
@@ -1096,6 +1177,9 @@ class ClassRecord:
     protocols: list[ImplicitProtocol] = field(default_factory=list)
     class_attributes: list[str] = field(default_factory=list)  # defined directly in the class body
     instance_attributes: list[str] = field(default_factory=list)  # detected through self.x = ...
+    attribute_inventory: list[str] | None = None
+    effective_attribute_inventory: list[str] | None = None
+    class_bindings: list[ClassBinding] | None = None
     # Methods inherited from a parent and not redefined here (it.8).
     # Stored separately so `methods` contains only methods defined on this class.
     # Each entry is a copy of the parent's FunctionRecord with method_origin = INHERITED.
@@ -1212,7 +1296,7 @@ class ProjectRecord:
 # Serialization / deserialization
 # ---------------------------------------------------------------------------
 
-VERSION_SCHEMA_PROJECT_RECORD = 4
+VERSION_SCHEMA_PROJECT_RECORD = 6
 
 
 def _convert_for_json(obj: object) -> str | int | float | bool | None:
@@ -1452,6 +1536,7 @@ def _deserialize_exception_record(data: dict[str, Any]) -> ExceptionRecord:
         condition=_deserialize_raised_condition(data.get("condition")),
         provenance=Provenance(data.get("provenance", Provenance.LOCAL_INFERENCE.value)),
         propagation_depth=data["propagation_depth"],
+        exception_type_resolved=data["exception_type_resolved"],
     )
 
 
@@ -1736,6 +1821,7 @@ def deserialize_function_record(data: dict[str, Any]) -> FunctionRecord:
     data["method_kind"] = MethodType(data["method_kind"])
     data["visibility"] = Visibility(data["visibility"])
     data["normal_return_status"] = NormalReturnStatus(data.get("normal_return_status", NormalReturnStatus.UNKNOWN))
+    data["return_value_status"] = ReturnValueStatus(data["return_value_status"])
     if data.get("property_accessor") is not None:
         data["property_accessor"] = PropertyAccessor(data["property_accessor"])
     for mapping_key in [c for c in data if c.endswith("_confidence")]:
@@ -1763,7 +1849,25 @@ def deserialize_class_record(data: dict[str, Any]) -> ClassRecord:
     ClassRecord
         Rebuilds a ClassRecord from a JSON-like dictionary, converting nested fields and enum values into their proper types.
 
+    Raises
+    ------
+    ValueError
+        If a binding, member inventory or enum value in the serialized class is invalid.
+
     """
+    bindings = data["class_bindings"]
+    if bindings is not None:
+        if not isinstance(bindings, list) or any(not isinstance(binding, dict) for binding in bindings):
+            message = "class_bindings must be a list of binding objects or None."
+            raise ValueError(message)
+        data["class_bindings"] = [
+            ClassBinding(name=b["name"], line_start=b["line_start"], is_opaque=b["is_opaque"]) for b in bindings
+        ]
+    for field_name in ("attribute_inventory", "effective_attribute_inventory"):
+        inventory = data[field_name]
+        if inventory is not None and (not isinstance(inventory, list) or any(not isinstance(name, str) for name in inventory)):
+            msg = f"{field_name} must be a list of strings or None."
+            raise ValueError(msg)
     data["file_path"] = Path(data["file_path"])
     data["visibility"] = Visibility(data["visibility"])
     data["methods"] = [deserialize_function_record(m) for m in data.get("methods", [])]
@@ -1790,6 +1894,11 @@ def deserialize_module_record(data: dict[str, Any]) -> ModuleRecord:
     ModuleRecord
         Rebuilds a ModuleRecord from a JSON-like dictionary, converting nested data such as file paths, visibility, functions,
         classes, and imports into their proper representations, and returns the reconstructed ModuleRecord.
+
+    Raises
+    ------
+    ValueError
+        If a serialized module value or a nested function or class record is invalid.
 
     """
     data["file_path"] = Path(data["file_path"])

@@ -380,10 +380,10 @@ class TestSerialisation:
         assert fn["normal_return_status"] == "unknown"
 
     def test_project_schema_version_carries_exception_distances(self) -> None:
-        """The public model schema carries normal-return facts and exception distances."""
+        """The public schema carries return facts, exception distances, type resolution and class bindings."""
         project_record = ProjectRecord(project_root=Path("/projet"), project_name="test")
         data = json.loads(serialize_project(project_record))
-        assert data["schema_version"] == 4
+        assert data["schema_version"] == 6
 
     def test_valid_json(self) -> None:
         project_record = ProjectRecord(
