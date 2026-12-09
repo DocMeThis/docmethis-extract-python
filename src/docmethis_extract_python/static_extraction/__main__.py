@@ -1,6 +1,5 @@
 # Copyright (c) 2026 DocMeThis SAS. All rights reserved.
 
-"""Main entry point for static-analysis orchestration."""
 
 from __future__ import annotations
 
@@ -54,45 +53,6 @@ def analyze_project(
     write_cache: bool = True,
     raw_records: list[ModuleRecord] | None = None,
 ) -> ProjectRecord:
-    """Perform a complete analysis of a Python project.
-
-    1. Discover Python files.
-    2. Check the cache for each file.
-    3. Parse uncached files.
-    4. Save the cache.
-    5. Build and return the ProjectRecord.
-
-    When ``skip_dynamic`` is true, skip test execution, coverage, dynamic calls, and example generation. This saves time for tools
-    that need only static analysis, such as the audit.
-
-    When ``raw_records`` is provided, fill it with a **deep copy** of each module BEFORE project passes. Records in ``modules``
-    remain owned by the returned ``ProjectRecord`` and are mutated in place by those passes. This rebuilds a symmetric base model
-    (DIA, check module) without re-extracting unchanged files.
-
-    Parameters
-    ----------
-    root : Path
-        Root directory of the Python project to analyze. It is resolved to an absolute path before discovery and analysis begin.
-    configuration : ConfigurationDocmethis | None = None
-        Optional configuration object that controls the analysis behavior. When not provided, the configuration is loaded from the
-        project root.
-    skip_dynamic : bool = False
-        When ``skip_dynamic`` is true, skip test execution, coverage, dynamic calls, and example generation. This saves time for
-        tools that need only static analysis, such as the audit.
-    write_cache : bool = True
-        If True (default), save the updated cache to disk after parsing uncached files; if False, skip writing the cache.
-    raw_records : list[ModuleRecord] | None = None
-        If provided, this list is filled with a deep copy of each module record before project passes are applied. This allows
-        callers to access the original extracted modules after the returned ProjectRecord's modules have been mutated in place by
-        subsequent analysis passes, without re-extracting unchanged files.
-
-    Returns
-    -------
-    ProjectRecord
-        A ProjectRecord containing the completed project analysis, including the discovered modules, quality report, and analysis
-        timestamp, after all static project passes have been applied.
-
-    """
     root = root.resolve()
 
     if configuration is None:
@@ -160,23 +120,6 @@ def analyze_project(
 
 
 def apply_project_passes(project_record: ProjectRecord, *, exception_analysis_depth: int = 2) -> dict[str, list[CallgraphEdge]]:
-    """Apply the complete static enrichment pipeline and return its callgraph.
-
-    Parameters
-    ----------
-    project_record : ProjectRecord
-        The ProjectRecord instance to be processed by the static enrichment pipeline; the passes update it with derived data and
-        use it to build the callgraph.
-    exception_analysis_depth : int
-        Maximum number of call edges followed for exception propagation. Zero keeps local facts only.
-
-    Returns
-    -------
-    dict[str, list[CallgraphEdge]]
-        A dictionary mapping callgraph node identifiers to lists of CallgraphEdge objects representing the outgoing edges from
-        each node.
-
-    """
     compute_project_percentiles(project_record)
     analyze_inheritance_project(project_record)
     callgraph = build_callgraph(project_record)
@@ -186,15 +129,6 @@ def apply_project_passes(project_record: ProjectRecord, *, exception_analysis_de
 
 
 def _build_argument_parser() -> argparse.ArgumentParser:
-    """Build the CLI argument parser.
-
-    Returns
-    -------
-    argparse.ArgumentParser
-        Constructs and returns an argparse.ArgumentParser instance configured for the CLI, including a root path positional
-        argument and options for full reanalysis and verbose logging.
-
-    """
     parser = argparse.ArgumentParser(
         description="Static analysis of a Python project for docmethis.",
     )
@@ -220,7 +154,6 @@ def _build_argument_parser() -> argparse.ArgumentParser:
 
 
 def main() -> None:
-    """CLI entry point."""
     parser = _build_argument_parser()
     args = parser.parse_args()
 

@@ -1,6 +1,5 @@
 # Copyright (c) 2026 DocMeThis SAS. All rights reserved.
 
-"""Extract project metadata from several possible sources."""
 
 from __future__ import annotations
 
@@ -40,43 +39,12 @@ EXCLUDED_DIRECTORIES: frozenset[str] = frozenset(
 
 @dataclass(frozen=True)
 class ProjectMetadata:
-    """Metadata extracted from a Python project.
-
-    Attributes
-    ----------
-    identifier_name : str
-        Project identifier (name).
-    version : str
-        Project version.
-
-    """
 
     identifier_name: str
     version: str = ""
 
 
 def extract_metadata(root: Path) -> ProjectMetadata:
-    """Extract the project name and version.
-
-    Both fields are searched independently through a shared cascade:
-    - Name: pyproject.toml > setup.cfg > PKG-INFO > setup.py > directory name
-    - Version: pyproject.toml (when explicit) > setup.cfg > PKG-INFO > setup.py
-      > version file > __init__.py
-
-    This retrieves a version from version.py even when pyproject.toml declares dynamic versioning.
-
-    Parameters
-    ----------
-    root : Path
-        Root directory of the project from which metadata is extracted.
-
-    Returns
-    -------
-    ProjectMetadata
-        A ProjectMetadata object containing the resolved project name and version, with the directory name used as the name and an
-        empty string used as the version when no source provides a value.
-
-    """
     identifier_name: str | None = None
     version: str | None = None
 
@@ -90,21 +58,6 @@ def extract_metadata(root: Path) -> ProjectMetadata:
 
 
 def _sources(root: Path) -> Iterator[tuple[str | None, str | None]]:
-    """Yield (name, version) pairs from each source in priority order.
-
-    Parameters
-    ----------
-    root : Path
-        Root directory of the project used to locate metadata source files such as pyproject.toml, setup.cfg, setup.py, and
-        package version files.
-
-    Returns
-    -------
-    Iterator[tuple[str | None, str | None]]
-        An iterator of (name, version) pairs from each source, in priority order. Each pair may contain None for name or version
-        if the source does not define it.
-
-    """
     yield _read_pyproject(root / "pyproject.toml")
     yield _read_setup_cfg(root / "setup.cfg")
     yield _read_pkginfo(root)
@@ -114,21 +67,6 @@ def _sources(root: Path) -> Iterator[tuple[str | None, str | None]]:
 
 
 def _read_pyproject(source_path: Path) -> tuple[str | None, str | None]:
-    """Extract name and version from pyproject.toml.
-
-    Parameters
-    ----------
-    source_path : Path
-        Path to the pyproject.toml file from which to extract project name and version.
-
-    Returns
-    -------
-    tuple[str | None, str | None]
-        Extract name and version from pyproject.toml and return them as a tuple of optional strings. The first element is the
-        project name, the second is the version; either is None if absent or not determinable. If the file is missing or cannot be
-        parsed, both elements are None.
-
-    """
     if not source_path.is_file():
         return None, None
 
@@ -148,21 +86,6 @@ def _read_pyproject(source_path: Path) -> tuple[str | None, str | None]:
 
 
 def _read_setup_cfg(source_path: Path) -> tuple[str | None, str | None]:
-    """Extract name and version from setup.cfg.
-
-    Parameters
-    ----------
-    source_path : Path
-        Path to the setup.cfg file to read.
-
-    Returns
-    -------
-    tuple[str | None, str | None]
-        Returns a tuple containing the project name and version extracted from the metadata section of setup.cfg. If setup.cfg is
-        missing, cannot be parsed, or the metadata section does not define name or version, the corresponding tuple element is
-        None.
-
-    """
     if not source_path.is_file():
         return None, None
 
@@ -183,20 +106,6 @@ def _read_setup_cfg(source_path: Path) -> tuple[str | None, str | None]:
 
 
 def _read_pkginfo(root: Path) -> tuple[str | None, str | None]:
-    """Extract name and version from PKG-INFO or *.egg-info/PKG-INFO.
-
-    Parameters
-    ----------
-    root : Path
-        Root directory from which to locate PKG-INFO or *.egg-info/PKG-INFO files.
-
-    Returns
-    -------
-    tuple[str | None, str | None]
-        A tuple of two optional strings: the package name and version extracted from the PKG-INFO file. Either element is None if
-        the corresponding field is missing or no valid PKG-INFO file is found.
-
-    """
     candidates = [root / "PKG-INFO", *root.glob("*.egg-info/PKG-INFO")]
 
     for source_path in candidates:
@@ -225,20 +134,6 @@ def _read_pkginfo(root: Path) -> tuple[str | None, str | None]:
 
 
 def _read_setup_py(source_path: Path) -> tuple[str | None, str | None]:
-    """Extract name and version from setup.py with a regex heuristic.
-
-    Parameters
-    ----------
-    source_path : Path
-        Path to the setup.py file from which to extract the name and version.
-
-    Returns
-    -------
-    tuple[str | None, str | None]
-        A tuple containing the extracted project name and version from setup.py. Each element is None if the corresponding value
-        cannot be found, or if the file is missing or cannot be read as UTF-8.
-
-    """
     if not source_path.is_file():
         return None, None
 
@@ -257,20 +152,6 @@ def _read_setup_py(source_path: Path) -> tuple[str | None, str | None]:
 
 
 def _read_file_version(root: Path) -> tuple[str | None, str | None]:
-    """Find version.py / __version__.py / _version.py in packages at the root.
-
-    Parameters
-    ----------
-    root : Path
-        Root directory under which packages are searched for version files.
-
-    Returns
-    -------
-    tuple[str | None, str | None]
-        Returns a tuple of two optional strings; the first element is always None, and the second element is the extracted version
-        string when a version file is found, otherwise None.
-
-    """
     for package_dir in _find_packages(root):
         for file_name in VERSION_FILE_NAMES:
             source_path = package_dir / file_name
@@ -285,20 +166,6 @@ def _read_file_version(root: Path) -> tuple[str | None, str | None]:
 
 
 def _read_init_package(root: Path) -> tuple[str | None, str | None]:
-    """Find __version__ in package __init__.py files at the root.
-
-    Parameters
-    ----------
-    root : Path
-        The root directory to search for packages.
-
-    Returns
-    -------
-    tuple[str | None, str | None]
-        Returns a tuple of two optional strings. The first element is always None; the second element contains the version string
-        found in a package __init__.py file, or None if no version is found.
-
-    """
     for package_dir in _find_packages(root):
         source_path = package_dir / "__init__.py"
         if not source_path.is_file():
@@ -312,19 +179,6 @@ def _read_init_package(root: Path) -> tuple[str | None, str | None]:
 
 
 def _find_packages(root: Path) -> list[Path]:
-    """Return direct Python package directories below the root.
-
-    Parameters
-    ----------
-    root : Path
-        The directory to search for direct Python package directories.
-
-    Returns
-    -------
-    list[Path]
-        A list of Path objects representing the direct Python package directories found below the root.
-
-    """
     return [
         d
         for d in sorted(root.iterdir())
@@ -333,19 +187,6 @@ def _find_packages(root: Path) -> list[Path]:
 
 
 def _extract_version_ast(source_path: Path) -> str | None:
-    """Extract the value of __version__, version, or VERSION from a Python file via AST.
-
-    Parameters
-    ----------
-    source_path : Path
-        Path to the Python source file from which the version assignment is extracted.
-
-    Returns
-    -------
-    str | None
-        The extracted version string if a matching assignment is found; otherwise None.
-
-    """
     try:
         tree = ast.parse(source_path.read_text(encoding="utf-8"))
     except (SyntaxError, UnicodeDecodeError):

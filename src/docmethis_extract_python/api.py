@@ -1,6 +1,5 @@
 # Copyright (c) 2026 DocMeThis SAS. All rights reserved.
 
-"""Stable inter-package API for downstream DocMeThis distributions."""
 
 from docmethis_extract_python.static_extraction.__main__ import analyze_project, apply_project_passes
 from docmethis_extract_python.static_extraction.ast_analysis import extract_module_record
