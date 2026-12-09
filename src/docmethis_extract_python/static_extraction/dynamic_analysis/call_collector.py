@@ -1,15 +1,6 @@
 # Copyright (c) 2026 DocMeThis SAS. All rights reserved.
 
-"""Pytest plugin for dynamic test-to-production call collection (it.9 phase 2).
-
-Enabled only when DOCMETHIS_APPELS_OUTPUT is defined.
-DOCMETHIS_PROJECT_ROOT identifies the analyzed project root.
-Use --no-instrument (or DOCMETHIS_NO_INSTRUMENT=1) to disable it when it interferes.
-
-Mechanism (DEC-011): pytest_runtest_call hook plus wrapping of production functions
-in test-module namespaces (patch-on-import). Record only direct calls from test
-functions (the frame immediately above the wrapper).
-"""
+'Pytest plugin for dynamic test-to-production call collection (it.9 phase 2).\n\nEnabled only when DOCMETHIS_APPELS_OUTPUT is defined.\nDOCMETHIS_PROJECT_ROOT identifies the analyzed project root.\nUse --no-instrument (or DOCMETHIS_NO_INSTRUMENT=1) to disable it when it interferes.\n\nMechanism (DEC-011): pytest_runtest_call hook plus wrapping of production functions\nin test-module namespaces (patch-on-import). Record only direct calls from test\nfunctions (the frame immediately above the wrapper).'
 
 from __future__ import annotations
 
@@ -46,22 +37,7 @@ _SENTINEL: object = object()
 
 @dataclass
 class _RawTestCall:
-    """Internal TestCall form for the plugin subprocess (avoids importing models).
-
-    Attributes
-    ----------
-    function_name : str
-        Qualified name of the function called by the test.
-    test_source : str
-        Name of the test that made the call.
-    args : dict[str, Any]
-        Serialized arguments passed to the function.
-    result : Any | None
-        Serialized result of the call, if any.
-    exception : str | None
-        Exception message raised by the call, if any.
-
-    """
+    'Internal TestCall form for the plugin subprocess (avoids importing models).'
 
     function_name: str
     test_source: str
@@ -76,20 +52,7 @@ class _RawTestCall:
 
 
 def _serialize_value(item_value: object) -> str | object:
-    """Try to serialize a value to JSON; return repr() or '<non_serializable>' otherwise.
-
-    Parameters
-    ----------
-    item_value : object
-        The value to attempt JSON serialization.
-
-    Returns
-    -------
-    str | object
-        Returns the original value if it is JSON-serializable; otherwise, returns its repr() string, or the literal
-        '<non_serializable>' if repr() also fails.
-
-    """
+    "Try to serialize a value to JSON; return repr() or '<non_serializable>' otherwise.\n\nParameters\n----------\n\nitem_value : object\n    The value to attempt JSON serialization.\n\nReturns\n-------\nstr | object\n    Returns the original value if it is JSON-serializable; otherwise, returns its repr() string, or the literal\n    '<non_serializable>' if repr() also fails."
     try:
         json.dumps(item_value)
     except (TypeError, ValueError):
@@ -104,26 +67,7 @@ def _serialize_value(item_value: object) -> str | object:
 
 
 def _build_args_dict(fn: Callable[..., object], args: tuple[object, ...], kwargs: dict[str, object]) -> dict[str, object]:
-    """Map positional arguments to signature parameter names.
-
-    Parameters
-    ----------
-    fn : Callable[..., object]
-        The callable whose signature is inspected to map positional arguments to parameter names.
-    args : tuple[object, ...]
-        A tuple of positional arguments to be mapped to the target function's parameter names.
-    kwargs : dict[str, object]
-        Keyword arguments to include in the resulting argument dictionary; each key is used as the parameter name and its value is
-        serialized.
-
-    Returns
-    -------
-    dict[str, object]
-        Returns a dictionary mapping argument names to serialized values. Positional arguments are keyed by the corresponding
-        signature parameter names, or by arg0, arg1, ... when the signature cannot be determined; keyword arguments are keyed by
-        their original names.
-
-    """
+    "Map positional arguments to signature parameter names.\n\nParameters\n----------\n\nfn : Callable[..., object]\n    The callable whose signature is inspected to map positional arguments to parameter names.\n\nargs : tuple[object, ...]\n    A tuple of positional arguments to be mapped to the target function's parameter names."
     try:
         sig = inspect.signature(fn)
         params = list(sig.parameters.keys())
@@ -145,21 +89,7 @@ def _build_args_dict(fn: Callable[..., object], args: tuple[object, ...], kwargs
 
 
 def _is_test_module(module_name: str, file_path: str) -> bool:
-    """Return True when a module appears to be a test file or conftest.
-
-    Parameters
-    ----------
-    module_name : str
-        The fully qualified name of the module to check, used to determine whether it is a test module.
-    file_path : str
-        Path to the module file, used to determine whether it is a test module based on its file stem.
-
-    Returns
-    -------
-    bool
-        True if the module appears to be a test file or conftest; False otherwise.
-
-    """
+    'Return True when a module appears to be a test file or conftest.\n\nParameters\n----------\n\nmodule_name : str\n    The fully qualified name of the module to check, used to determine whether it is a test module.\n\nReturns\n-------\nbool\n    True if the module appears to be a test file or conftest; False otherwise.'
     stem = Path(file_path).stem
     if stem.startswith("test") or stem.endswith("_test") or stem == "conftest":
         return True
@@ -172,35 +102,10 @@ def _is_test_module(module_name: str, file_path: str) -> bool:
 
 
 class CallCollector:
-    """Pytest plugin that collects direct calls from tests to production functions.
-
-    Instantiate in pytest_configure() when DOCMETHIS_APPELS_OUTPUT is defined.
-
-    Parameters
-    ----------
-    root : Path
-        Root directory of the project to analyze.
-    output_file : Path
-        The path to the output file where the collected call data should be written.
-
-    Attributes
-    ----------
-    current_test : str | None
-        Pytest node id of the currently running test, or None.
-
-    """
+    'Pytest plugin that collects direct calls from tests to production functions.\n\nInstantiate in pytest_configure() when DOCMETHIS_APPELS_OUTPUT is defined.\n\nParameters\n----------\n\nroot : Path\n    Root directory of the project to analyze.\n\noutput_file : Path\n    The path to the output file where the collected call data should be written.'
 
     def __init__(self, root: Path, output_file: Path) -> None:
-        """Initialize the collector with the project root and output-file path.
-
-        Parameters
-        ----------
-        root : Path
-            Root directory of the project to analyze.
-        output_file : Path
-            The path to the output file where the collected call data should be written.
-
-        """
+        'Initialize the collector with the project root and output-file path.\n\nParameters\n----------\n\nroot : Path\n    Root directory of the project to analyze.'
         self._root = root.resolve()
         self._output_file = output_file
         self.current_test: str | None = None
@@ -213,47 +118,18 @@ class CallCollector:
     # ---------------------------------------------------------------------------
 
     def pytest_collection_finish(self, session: pytest.Session) -> None:
-        """After collection, patch production functions in test namespaces.
-
-        Parameters
-        ----------
-        session : pytest.Session
-            The pytest session object for the current test run, used to access collected test items and namespaces.
-
-        """
+        'After collection, patch production functions in test namespaces.\n\nParameters\n----------\n\nsession : pytest.Session\n    The pytest session object for the current test run, used to access collected test items and namespaces.'
         self._enable_patches(session)
 
     @pytest.hookimpl(hookwrapper=True)
     def pytest_runtest_call(self, item: pytest.Item) -> Generator[None, None, None]:
-        """Record the current test before execution and reset it afterward.
-
-        Parameters
-        ----------
-        item : pytest.Item
-            The pytest test item that is about to be executed.
-
-        Returns
-        -------
-        Generator[None, None, None]
-            A generator that yields a single None value while the current test is recorded, then resets it to None after
-            execution.
-
-        """
+        'Record the current test before execution and reset it afterward.\n\nParameters\n----------\n\nitem : pytest.Item\n    The pytest test item that is about to be executed.'
         self.current_test = item.nodeid
         yield
         self.current_test = None
 
     def pytest_sessionfinish(self, session: pytest.Session, exitstatus: int) -> None:  # noqa: ARG002
-        """Restore original functions and write results to the output file.
-
-        Parameters
-        ----------
-        session : pytest.Session
-            The pytest session object that is being finalized.
-        exitstatus : int
-            The exit status code of the pytest session.
-
-        """
+        'Restore original functions and write results to the output file.\n\nParameters\n----------\n\nsession : pytest.Session\n    The pytest session object that is being finalized.'
         self._disable_patches()
         self._write_results()
 
@@ -262,14 +138,7 @@ class CallCollector:
     # ---------------------------------------------------------------------------
 
     def _enable_patches(self, session: pytest.Session) -> None:
-        """Find and patch production functions in test-module namespaces.
-
-        Parameters
-        ----------
-        session : pytest.Session
-            The active pytest session whose collected test items are used to locate test modules for patching.
-
-        """
+        'Find and patch production functions in test-module namespaces.\n\nParameters\n----------'
         seen: set[tuple[int, str]] = set()  # (id(owner), attr_name), avoiding duplicates.
 
         for item in session.items:
@@ -293,19 +162,7 @@ class CallCollector:
                 self._patches.append((test_module, attr_name, obj))
 
     def _is_patchable(self, obj: object) -> bool:
-        """Return True when obj is an unmocked patchable production function.
-
-        Parameters
-        ----------
-        obj : object
-            The object to inspect to determine whether it is an unmocked patchable production function.
-
-        Returns
-        -------
-        bool
-            True if obj is an unmocked patchable production function; False otherwise.
-
-        """
+        'Return True when obj is an unmocked patchable production function.\n\nParameters\n----------\n\nReturns\n-------\nbool\n    True if obj is an unmocked patchable production function; False otherwise.'
         # Preliminary checks.
         if not callable(obj) or isinstance(obj, (type, MagicMock)):
             return False
@@ -333,22 +190,7 @@ class CallCollector:
         return is_in_root and not _is_test_module(src_module, mod_file)
 
     def _create_wrapper(self, original: Callable[..., object], qname: str) -> Callable[..., object]:
-        """Return a wrapper that collects direct calls from test functions.
-
-        Parameters
-        ----------
-        original : Callable[..., object]
-            The callable to be wrapped; direct calls to it are collected by the returned wrapper.
-        qname : str
-            The qualified name of the original callable being wrapped, used to identify the function in collected call records.
-
-        Returns
-        -------
-        Callable[..., object]
-            A wrapper callable that invokes the original callable, records direct calls made from test functions, and preserves
-            the original function's metadata.
-
-        """
+        'Return a wrapper that collects direct calls from test functions.\n\nParameters\n----------\n\noriginal : Callable[..., object]\n    The callable to be wrapped; direct calls to it are collected by the returned wrapper.\n\nqname : str\n    The qualified name of the original callable being wrapped, used to identify the function in collected call records.'
         collector = self
 
         def wrapper(*args: object, **kwargs: object) -> object:
@@ -391,13 +233,13 @@ class CallCollector:
         return wrapper
 
     def _disable_patches(self) -> None:
-        """Restores all patched attributes to their original values and clears the internal patch list."""
+        'Restores all patched attributes to their original values and clears the internal patch list.'
         for owner, attr_name, original in reversed(self._patches):
             setattr(owner, attr_name, original)
         self._patches.clear()
 
     def _write_results(self) -> None:
-        """Writes the collected call invocations to the output file as JSON, logging a warning if an OS error occurs."""
+        'Writes the collected call invocations to the output file as JSON, logging a warning if an OS error occurs.'
         try:
             data = [asdict(invocation) for invocation in self._calls]
             self._output_file.write_text(
@@ -414,14 +256,7 @@ class CallCollector:
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
-    """Add --no-instrument to disable instrumentation.
-
-    Parameters
-    ----------
-    parser : pytest.Parser
-        The pytest argument parser used to register the --no-instrument command-line option.
-
-    """
+    'Add --no-instrument to disable instrumentation.\n\nParameters\n----------\n\nparser : pytest.Parser\n    The pytest argument parser used to register the --no-instrument command-line option.'
     # The option may already be registered when the plugin is loaded twice.
     with contextlib.suppress(Exception):
         parser.addoption(
@@ -433,14 +268,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
 
 
 def pytest_configure(config: pytest.Config) -> None:
-    """Register CallCollector when DOCMETHIS_APPELS_OUTPUT is defined.
-
-    Parameters
-    ----------
-    config : pytest.Config
-        The pytest configuration object, providing access to the plugin manager and command-line options.
-
-    """
+    'Register CallCollector when DOCMETHIS_APPELS_OUTPUT is defined.\n\nParameters\n----------\n\nconfig : pytest.Config\n    The pytest configuration object, providing access to the plugin manager and command-line options.'
     output_file_str = os.environ.get("DOCMETHIS_APPELS_OUTPUT")
     if not output_file_str:
         return
@@ -458,22 +286,7 @@ def pytest_configure(config: pytest.Config) -> None:
 
 
 def _get_option(config: pytest.Config, name: str) -> bool:
-    """Read a pytest option without raising when it is not registered.
-
-    Parameters
-    ----------
-    config : pytest.Config
-        The pytest configuration object used to query command-line options.
-    name : str
-        The name of the pytest option to read.
-
-    Returns
-    -------
-    bool
-        The boolean value of the requested pytest option, or False if the option is not registered or an exception occurs while
-        reading it.
-
-    """
+    'Read a pytest option without raising when it is not registered.\n\nParameters\n----------\n\nconfig : pytest.Config\n    The pytest configuration object used to query command-line options.'
     try:
         return config.getoption(name, default=False)
     except Exception:  # noqa: BLE001

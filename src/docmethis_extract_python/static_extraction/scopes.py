@@ -1,6 +1,6 @@
 # Copyright (c) 2026 DocMeThis SAS. All rights reserved.
 
-"""Walk expressions in their defining namespace without entering deferred bodies."""
+'Walk expressions in their defining namespace without entering deferred bodies.'
 
 from __future__ import annotations
 
@@ -14,21 +14,7 @@ __all__ = ["definition_expressions", "scope_bindings", "walk_scope"]
 
 
 def definition_expressions(node: ast.AST, *, include_annotations: bool = True) -> list[ast.AST]:
-    """Select defaults, decorators and eager annotations belonging to the enclosing scope.
-
-    Parameters
-    ----------
-    node : ast.AST
-        Function, lambda or class definition whose header is inspected.
-    include_annotations : bool = True
-        Whether function annotations participate in definition-time evaluation.
-
-    Returns
-    -------
-    list[ast.AST]
-        Enclosing-scope expressions, or an empty list for unsupported node kinds.
-
-    """
+    'Select defaults, decorators and eager annotations belonging to the enclosing scope.\n\nParameters\n----------\n\ninclude_annotations : bool = True\n    Whether function annotations participate in definition-time evaluation.'
     if isinstance(node, ast.ClassDef):
         return [*node.decorator_list, *node.bases, *(keyword.value for keyword in node.keywords)]
     if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
@@ -45,21 +31,7 @@ def definition_expressions(node: ast.AST, *, include_annotations: bool = True) -
 
 
 def walk_scope(nodes: Iterable[ast.AST], *, include_annotations: bool = True) -> Iterator[ast.AST]:
-    """Visit one namespace, including definition headers but excluding inner bodies.
-
-    Parameters
-    ----------
-    nodes : Iterable[ast.AST]
-        Roots belonging to the namespace being inspected.
-    include_annotations : bool = True
-        Whether annotations are traversed as enclosing-scope expressions.
-
-    Returns
-    -------
-    Iterator[ast.AST]
-        Iterator over nodes in the inspected scope and supported definition headers.
-
-    """
+    'Visit one namespace, including definition headers but excluding inner bodies.\n\nParameters\n----------\n\nnodes : Iterable[ast.AST]\n    Roots belonging to the namespace being inspected.\n\ninclude_annotations : bool = True\n    Whether annotations are traversed as enclosing-scope expressions.\n\nReturns\n-------\nIterator[ast.AST]\n    Iterator over nodes in the inspected scope and supported definition headers.'
     pending = list(nodes)
     while pending:
         node = pending.pop()
@@ -79,21 +51,7 @@ def walk_scope(nodes: Iterable[ast.AST], *, include_annotations: bool = True) ->
 
 
 def scope_bindings(nodes: Iterable[ast.AST], *, include_annotations: bool = True) -> dict[str, list[ast.AST]]:
-    """Index possible writes so a parameter, import or redefinition cannot masquerade as a type.
-
-    Parameters
-    ----------
-    nodes : Iterable[ast.AST]
-        Scope roots whose potential writes are collected.
-    include_annotations : bool = True
-        Whether annotation expressions participate in the scope traversal.
-
-    Returns
-    -------
-    dict[str, list[ast.AST]]
-        Names mapped to the statements or targets that may bind them.
-
-    """
+    'Index possible writes so a parameter, import or redefinition cannot masquerade as a type.\n\nParameters\n----------\n\ninclude_annotations : bool = True\n    Whether annotation expressions participate in the scope traversal.\n\nReturns\n-------\ndict[str, list[ast.AST]]\n    Names mapped to the statements or targets that may bind them.'
     bindings: dict[str, list[ast.AST]] = {}
     for node in walk_scope(nodes, include_annotations=include_annotations):
         names: list[str] = []

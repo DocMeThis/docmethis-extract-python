@@ -1,6 +1,6 @@
 # Copyright (c) 2026 DocMeThis SAS. All rights reserved.
 
-"""Public API for the DocMeThis static Python extractor."""
+'Public API for the DocMeThis static Python extractor.'
 
 from .static_extraction import (
     ClassRecord,

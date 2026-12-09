@@ -1,14 +1,6 @@
 # Copyright (c) 2026 DocMeThis SAS. All rights reserved.
 
-"""Statically extract raised exceptions and except blocks (iteration 7, Module 1).
-
-Walk a function body to extract:
-- explicit ``raise`` statements (type, message, reraise, chained, raised condition)
-- ``except`` blocks (caught types, reraised, swallowed)
-
-Fundamental rule (DEC-007): emit only explicit ``raise`` statements.
-Do not speculate about possible exceptions.
-"""
+'Statically extract raised exceptions and except blocks (iteration 7, Module 1).\n\nWalk a function body to extract:\n- explicit ``raise`` statements (type, message, reraise, chained, raised condition)\n- ``except`` blocks (caught types, reraised, swallowed)\n\nFundamental rule (DEC-007): emit only explicit ``raise`` statements.\nDo not speculate about possible exceptions.'
 
 from __future__ import annotations
 
@@ -32,19 +24,7 @@ _BUILTIN_EXCEPTION_TYPES = {
 
 
 def _builtin_exception_aliases(node: ast.AST) -> dict[str, str]:
-    """Resolve explicit imports from the interpreter's builtin namespace only.
-
-    Parameters
-    ----------
-    node : ast.AST
-        Import statement to inspect for supported builtin exception bindings.
-
-    Returns
-    -------
-    dict[str, str]
-        Supported imported names mapped to canonical exception names, or an empty mapping.
-
-    """
+    "Resolve explicit imports from the interpreter's builtin namespace only.\n\nParameters\n----------"
     if isinstance(node, ast.ImportFrom) and node.module == "builtins" and not node.level:
         return {
             alias.asname or alias.name: _BUILTIN_EXCEPTION_TYPES[alias.name]
@@ -62,19 +42,7 @@ def _builtin_exception_aliases(node: ast.AST) -> dict[str, str]:
 
 
 def exception_type_bindings(node: ast.Module) -> dict[str, str]:
-    """Identify unshadowed builtins and simple local exception classes without executing project code.
-
-    Parameters
-    ----------
-    node : ast.Module
-        Module tree supplying namespace writes, imports and local exception classes.
-
-    Returns
-    -------
-    dict[str, str]
-        Established exception-class bindings mapped to their canonical names.
-
-    """
+    'Identify unshadowed builtins and simple local exception classes without executing project code.\n\nParameters\n----------\n\nnode : ast.Module\n    Module tree supplying namespace writes, imports and local exception classes.'
     bindings = scope_bindings(node.body)
     if "*" in bindings:
         return {}
@@ -119,19 +87,7 @@ def exception_type_bindings(node: ast.Module) -> dict[str, str]:
 
 
 def _exception_type(exc: ast.expr | None) -> str:
-    """Return the textual name of a raised exception, or '<unknown>' when unknown.
-
-    Parameters
-    ----------
-    exc : ast.expr | None
-        The AST expression node representing the raised exception, or None if the exception type is unknown.
-
-    Returns
-    -------
-    str
-        The textual name of the raised exception, or '<unknown>' when the exception expression is None or cannot be determined.
-
-    """
+    "Return the textual name of a raised exception, or '<unknown>' when unknown.\n\nParameters\n----------\n\nReturns\n-------\nstr\n    The textual name of the raised exception, or '<unknown>' when the exception expression is None or cannot be determined."
     if exc is None:
         return "<unknown>"
     if isinstance(exc, ast.Name):
@@ -144,20 +100,7 @@ def _exception_type(exc: ast.expr | None) -> str:
 
 
 def _exception_message(exc: ast.expr | None) -> str | None:
-    """Return a complete literal exception message, otherwise None.
-
-    Parameters
-    ----------
-    exc : ast.expr | None
-        The AST expression node representing the exception call to inspect; may be None.
-
-    Returns
-    -------
-    str | None
-        The exception message as a string when the exception expression is a call with exactly one constant string argument and no
-        keywords; otherwise, None.
-
-    """
+    'Return a complete literal exception message, otherwise None.\n\nParameters\n----------\n\nexc : ast.expr | None\n    The AST expression node representing the exception call to inspect; may be None.'
     if not isinstance(exc, ast.Call) or len(exc.args) != 1 or exc.keywords:
         return None
     first_arg = exc.args[0]
@@ -172,19 +115,7 @@ def _exception_message(exc: ast.expr | None) -> str | None:
 
 
 def _enclosing_handler_types(handler: ast.ExceptHandler) -> list[str]:
-    """Return the types caught by an except handler.
-
-    Parameters
-    ----------
-    handler : ast.ExceptHandler
-        The ast.ExceptHandler node from which to extract the caught exception types.
-
-    Returns
-    -------
-    list[str]
-        A list of exception type names caught by the handler.
-
-    """
+    'Return the types caught by an except handler.\n\nParameters\n----------\n\nhandler : ast.ExceptHandler\n    The ast.ExceptHandler node from which to extract the caught exception types.'
     if handler.type is None:
         return []
     if isinstance(handler.type, ast.Tuple):
@@ -205,21 +136,7 @@ _CONDITION_BARRIER_TYPES: tuple[type[ast.AST], ...] = (
 
 
 def _contains_unambiguous_raise(statements: list[ast.stmt]) -> bool:
-    """Return whether statements contain a direct raise or a nested if-raise.
-
-    Parameters
-    ----------
-    statements : list[ast.stmt]
-        Statements in one branch of an ``if``.
-
-    Returns
-    -------
-    bool
-        True when the branch contains a direct ``raise`` or another ``if``
-        whose branch contains one. Loops, exception handlers, and other
-        control-flow constructs are deliberately not inspected.
-
-    """
+    'Return whether statements contain a direct raise or a nested if-raise.\n\nParameters\n----------\n\nstatements : list[ast.stmt]\n    Statements in one branch of an ``if``.'
     for statement in statements:
         if isinstance(statement, ast.Raise):
             return True
@@ -235,7 +152,7 @@ def _combine_condition(
     expression: str,
     line: int,
 ) -> RaisedCondition:
-    """Build a condition for one deterministic branch, preserving its parent guard."""
+    'Build a condition for one deterministic branch, preserving its parent guard.'
     if parent is None:
         return RaisedCondition(expression=expression, line=line)
     return RaisedCondition(expression=f"({parent.expression}) and ({expression})", line=line)
@@ -249,7 +166,7 @@ def _branch_condition(
     *,
     conditions_allowed: bool,
 ) -> RaisedCondition | None:
-    """Return a branch condition only when that branch contains an explicit raise path."""
+    'Return a branch condition only when that branch contains an explicit raise path.'
     if not conditions_allowed or not _contains_unambiguous_raise(statements):
         return parent
     return _combine_condition(parent, expression, line)
@@ -261,25 +178,7 @@ def _exception_record(
     condition: RaisedCondition | None,
     known_types: dict[str, str],
 ) -> ExceptionRecord:
-    """Build one local exception record from a raise statement.
-
-    Parameters
-    ----------
-    raise_node : ast.Raise
-        Explicit raise statement to represent.
-    handler : ast.ExceptHandler | None
-        Enclosing handler used to interpret a bare re-raise, when available.
-    condition : RaisedCondition | None
-        Supported branch condition attached to this raise.
-    known_types : dict[str, str]
-        Proven exception-class bindings in the function's lexical scope.
-
-    Returns
-    -------
-    ExceptionRecord
-        Local raise fact retaining its source line, condition and type-resolution status.
-
-    """
+    'Build one local exception record from a raise statement.\n\nParameters\n----------\n\nraise_node : ast.Raise\n    Explicit raise statement to represent.\n\nhandler : ast.ExceptHandler | None\n    Enclosing handler used to interpret a bare re-raise, when available.\n\ncondition : RaisedCondition | None\n    Supported branch condition attached to this raise.'
     if raise_node.exc is None:
         types = _enclosing_handler_types(handler) if handler is not None else []
         exc_type = types[0] if len(types) == 1 else "<unknown>"
@@ -315,23 +214,7 @@ def _walk_with_conditions(
     node: ast.FunctionDef | ast.AsyncFunctionDef,
     known_types: dict[str, str],
 ) -> Iterator[ExceptionRecord]:
-    """Yield ExceptionRecords and attach conditions to deterministic if branches.
-
-    Parameters
-    ----------
-    node : ast.FunctionDef | ast.AsyncFunctionDef
-        The AST node representing the function or async function definition whose body is traversed to collect exception records
-        and propagate guard conditions.
-    known_types : dict[str, str]
-        Exception classes proven in this lexical scope, mapped to canonical names.
-
-    Returns
-    -------
-    Iterator[ExceptionRecord]
-        Returns an iterator of ExceptionRecord objects for raise statements encountered while walking the function's AST, with
-        condition information attached only to raises on deterministic ``if`` paths.
-
-    """
+    'Yield ExceptionRecords and attach conditions to deterministic if branches.\n\nParameters\n----------\n\nnode : ast.FunctionDef | ast.AsyncFunctionDef\n    The AST node representing the function or async function definition whose body is traversed to collect exception records\n    and propagate guard conditions.\n\nknown_types : dict[str, str]\n    Exception classes proven in this lexical scope, mapped to canonical names.'
     stack: list[tuple[ast.AST, ast.ExceptHandler | None, RaisedCondition | None, bool]] = [
         (statement, None, None, True) for statement in reversed(node.body)
     ]
@@ -383,61 +266,20 @@ def _walk_with_conditions(
 
 
 def _is_trivial(statement: ast.stmt) -> bool:
-    """Return True when a statement is pass or ... (an effectively empty body).
-
-    Parameters
-    ----------
-    statement : ast.stmt
-        The AST statement node to check for triviality.
-
-    Returns
-    -------
-    bool
-        True if the statement is a pass statement or an ellipsis expression, indicating an effectively empty body; False
-        otherwise.
-
-    """
+    'Return True when a statement is pass or ... (an effectively empty body).\n\nParameters\n----------\n\nstatement : ast.stmt\n    The AST statement node to check for triviality.\n\nReturns\n-------\nbool\n    True if the statement is a pass statement or an ellipsis expression, indicating an effectively empty body; False\n    otherwise.'
     return isinstance(statement, ast.Pass) or (
         isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Constant) and statement.value.value is ...
     )
 
 
 def _try_body_range(try_node: ast.Try) -> tuple[int, int]:
-    """Return the line range of the enclosing try body (start, end).
-
-    Parameters
-    ----------
-    try_node : ast.Try
-        The AST node representing the try statement whose body's line range is to be computed.
-
-    Returns
-    -------
-    tuple[int, int]
-        A tuple of two integers containing the start and end line numbers of the enclosing try body.
-
-    """
+    "Return the line range of the enclosing try body (start, end).\n\nParameters\n----------\n\ntry_node : ast.Try\n    The AST node representing the try statement whose body's line range is to be computed."
     end = max((stmt.end_lineno or stmt.lineno for stmt in try_node.body), default=try_node.lineno)
     return try_node.lineno, end
 
 
 def _build_except_block(handler: ast.ExceptHandler, try_range: tuple[int, int]) -> ExceptBlock:
-    """Build an ExceptBlock with the enclosing try range.
-
-    Parameters
-    ----------
-    handler : ast.ExceptHandler
-        The AST node representing the except handler block to be analyzed and converted into an ExceptBlock.
-    try_range : tuple[int, int]
-        The start and end line numbers of the enclosing try statement, used to populate the try_start and try_end fields of the
-        resulting ExceptBlock.
-
-    Returns
-    -------
-    ExceptBlock
-        An ExceptBlock containing the caught exception types, whether the handler re-raises or swallows the exception, and the
-        handler line and enclosing try range bounds.
-
-    """
+    'Build an ExceptBlock with the enclosing try range.\n\nParameters\n----------\n\ntry_range : tuple[int, int]\n    The start and end line numbers of the enclosing try statement, used to populate the try_start and try_end fields of the\n    resulting ExceptBlock.\n\nReturns\n-------\nExceptBlock\n    An ExceptBlock containing the caught exception types, whether the handler re-raises or swallows the exception, and the\n    handler line and enclosing try range bounds.'
     caught_types = _enclosing_handler_types(handler)
 
     # Detect reraise: a bare `raise` in the handler, without entering nested
@@ -468,23 +310,7 @@ def _build_except_block(handler: ast.ExceptHandler, try_range: tuple[int, int]) 
 def _extract_except_blocks(
     node: ast.FunctionDef | ast.AsyncFunctionDef,
 ) -> list[ExceptBlock]:
-    """Extract all except blocks from a function body without entering nested scopes.
-
-    Each handler is attached to the line range of its enclosing ``try`` body (``try_start``/``try_end``) to correlate raises with
-    their handlers.
-
-    Parameters
-    ----------
-    node : ast.FunctionDef | ast.AsyncFunctionDef
-        The AST node representing the function or async function whose body is inspected for except blocks.
-
-    Returns
-    -------
-    list[ExceptBlock]
-        A list of ExceptBlock objects representing the except handlers extracted from the function body, excluding handlers inside
-        nested function or class scopes, with each block associated to the line range of its enclosing try body.
-
-    """
+    'Extract all except blocks from a function body without entering nested scopes.\n\nEach handler is attached to the line range of its enclosing ``try`` body (``try_start``/``try_end``) to correlate raises with\ntheir handlers.\n\nParameters\n----------\n\nnode : ast.FunctionDef | ast.AsyncFunctionDef\n    The AST node representing the function or async function whose body is inspected for except blocks.'
     blocks: list[ExceptBlock] = []
     stack: list[tuple[ast.AST, tuple[int, int] | None]] = [(stmt, None) for stmt in node.body]
     while stack:
@@ -516,28 +342,7 @@ def extract_exceptions(
     *,
     known_exception_types: dict[str, str] | None = None,
 ) -> tuple[list[ExceptionRecord], list[ExceptBlock]]:
-    """Extract raised exceptions and except blocks from a function body.
-
-    Return a tuple ``(exceptions, except_blocks)``:
-    - ``exceptions``: explicit raises with type, optional message, and raised condition.
-    - ``except_blocks``: handlers with caught types, reraise, and swallow state.
-
-    Emit only explicit ``raise`` statements; do not speculate (DEC-007). Raises in nested functions are ignored.
-
-    Parameters
-    ----------
-    node : ast.FunctionDef | ast.AsyncFunctionDef
-        The AST node representing the function or async function whose body is inspected for raised exceptions and except blocks.
-    known_exception_types : dict[str, str] | None = None
-        Proven exception-class bindings in the enclosing module; omitted context recognizes unshadowed builtins only.
-
-    Returns
-    -------
-    tuple[list[ExceptionRecord], list[ExceptBlock]]
-        A tuple containing two lists: the first holds ExceptionRecord objects for each explicit raise found in the function body,
-        and the second holds ExceptBlock objects for each except handler, including reraise and swallow state.
-
-    """
+    'Extract raised exceptions and except blocks from a function body.\n\nReturn a tuple ``(exceptions, except_blocks)``:\n- ``exceptions``: explicit raises with type, optional message, and raised condition.\n- ``except_blocks``: handlers with caught types, reraise, and swallow state.\n\nEmit only explicit ``raise`` statements; do not speculate (DEC-007). Raises in nested functions are ignored.\n\nParameters\n----------\n\nnode : ast.FunctionDef | ast.AsyncFunctionDef\n    The AST node representing the function or async function whose body is inspected for raised exceptions and except blocks.\n\nknown_exception_types : dict[str, str] | None = None\n    Proven exception-class bindings in the enclosing module; omitted context recognizes unshadowed builtins only.'
     arguments = [*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs]
     arguments.extend(argument for argument in (node.args.vararg, node.args.kwarg) if argument is not None)
     bindings = scope_bindings([*node.body, *arguments, *node.type_params])

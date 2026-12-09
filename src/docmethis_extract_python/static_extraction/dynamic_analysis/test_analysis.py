@@ -1,13 +1,6 @@
 # Copyright (c) 2026 DocMeThis SAS. All rights reserved.
 
-"""Statically link tests to production functions (iteration 6, Module 1).
-
-Resolve function calls in test files to production functions through pure AST
-analysis without running tests.
-
-Supported frameworks: pytest and unittest (DEC-010).
-Mechanism: import-alias resolution plus name matching (DEC-011).
-"""
+'Statically link tests to production functions (iteration 6, Module 1).\n\nResolve function calls in test files to production functions through pure AST\nanalysis without running tests.\n\nSupported frameworks: pytest and unittest (DEC-010).\nMechanism: import-alias resolution plus name matching (DEC-011).'
 
 from __future__ import annotations
 
@@ -46,13 +39,7 @@ _IMPLICIT_PARAMETERS: frozenset[str] = frozenset({"self", "cls"})
 
 
 def _call_argument_count(call_node: ast.Call) -> int | None:
-    """Return call argument count, or None when unpacking makes arity unknown.
-
-    ``f(*args)`` and ``f(**kwargs)`` hide the actual argument count. Literal
-    counting would yield 1 (the ``Starred`` node) and 0 (``kw.arg`` is None),
-    producing false arity that could reject the right candidate under criterion
-    2. Prefer unknown arity so the criterion is skipped rather than falsified.
-    """
+    'Return call argument count, or None when unpacking makes arity unknown.\n\n``f(*args)`` and ``f(**kwargs)`` hide the actual argument count. Literal\ncounting would yield 1 (the ``Starred`` node) and 0 (``kw.arg`` is None),\nproducing false arity that could reject the right candidate under criterion\n2. Prefer unknown arity so the criterion is skipped rather than falsified.'
     if any(isinstance(arg, ast.Starred) for arg in call_node.args):
         return None
     if any(kw.arg is None for kw in call_node.keywords):
@@ -61,44 +48,31 @@ def _call_argument_count(call_node: ast.Call) -> int | None:
 
 
 def _effective_parameters(fn: FunctionRecord) -> list[Parameter] | None:
-    """Return parameters consuming a call argument, or None without a signature.
-
-    Exclude variadics (which impose no bound) and implicit `self`/`cls`
-    (never passed explicitly). Both arity counters derive from this list, so
-    minimum arity cannot exceed maximum arity.
-    """
+    'Return parameters consuming a call argument, or None without a signature.\n\nExclude variadics (which impose no bound) and implicit `self`/`cls`\n(never passed explicitly). Both arity counters derive from this list, so\nminimum arity cannot exceed maximum arity.'
     if fn.signature is None:
         return None
     return [p for p in fn.signature.parameters if p.kind not in _VARIADIC_KINDS and p.name not in _IMPLICIT_PARAMETERS]
 
 
 def _count_non_variadic_parameters(fn: FunctionRecord) -> int | None:
-    """Return parameters excluding *args/**kwargs/self/cls, or None without a signature.
-
-    This is the function's **maximum** arity when it is not variadic.
-    """
+    "Return parameters excluding *args/**kwargs/self/cls, or None without a signature.\n\nThis is the function's **maximum** arity when it is not variadic."
     params = _effective_parameters(fn)
     return None if params is None else len(params)
 
 
 def _count_required_parameters(fn: FunctionRecord) -> int | None:
-    """Return minimum arity: parameters without defaults, excluding variadics/self/cls."""
+    'Return minimum arity: parameters without defaults, excluding variadics/self/cls.'
     params = _effective_parameters(fn)
     return None if params is None else sum(p.default_value == MISSING_VALUE for p in params)
 
 
 def _is_variadic(fn: FunctionRecord) -> bool:
-    """Return whether a function declares *args or **kwargs (unbounded maximum arity)."""
+    'Return whether a function declares *args or **kwargs (unbounded maximum arity).'
     return fn.signature is not None and any(p.kind in _VARIADIC_KINDS for p in fn.signature.parameters)
 
 
 def _common_prefix_length(module_a: str, module_b: str) -> int:
-    """Return the number of common initial segments in two module names.
-
-    Stop at the first divergence. Counting all equal segments would include
-    later coincidences ('a.x.c' vs 'a.b.c' -> 2 instead of 1), incorrectly
-    treating candidates with different proximity as equal.
-    """
+    "Return the number of common initial segments in two module names.\n\nStop at the first divergence. Counting all equal segments would include\nlater coincidences ('a.x.c' vs 'a.b.c' -> 2 instead of 1), incorrectly\ntreating candidates with different proximity as equal."
     length = 0
     for x, y in zip(module_a.split("."), module_b.split("."), strict=False):
         if x != y:
@@ -108,12 +82,7 @@ def _common_prefix_length(module_a: str, module_b: str) -> int:
 
 
 def _arity_compatible(fn: FunctionRecord, n_args: int) -> bool:
-    """Return whether ``fn`` can accept a call with ``n_args`` arguments.
-
-    Compare against ``[required, total]`` rather than total alone:
-    ``foo(a, b=1)`` accepts both ``foo(1)`` and ``foo(1, 2)``. A variadic
-    function has no upper bound. A missing signature is incompatible.
-    """
+    'Return whether ``fn`` can accept a call with ``n_args`` arguments.\n\nCompare against ``[required, total]`` rather than total alone:\n``foo(a, b=1)`` accepts both ``foo(1)`` and ``foo(1, 2)``. A variadic\nfunction has no upper bound. A missing signature is incompatible.'
     required = _count_required_parameters(fn)
     maximum = _count_non_variadic_parameters(fn)
     if required is None or maximum is None:
@@ -128,7 +97,7 @@ def _arity_compatible(fn: FunctionRecord, n_args: int) -> bool:
 
 @dataclass
 class _IndexProduction:
-    """Index production functions for static call resolution."""
+    'Index production functions for static call resolution.'
 
     by_full_key: dict[str, FunctionRecord] = field(default_factory=dict)
     # "module_name.qualified_name" -> FunctionRecord
@@ -147,14 +116,7 @@ class _IndexProduction:
         test_module: str,
         n_args: int | None = None,
     ) -> FunctionRecord | None:
-        """Disambiguate candidates by call context using four ordered criteria.
-
-        Apply in order until one candidate remains:
-        1. The function parent_module is test_module or its prefix.
-        2. Arity compatibility: n_args falls within the signature interval.
-        3. The only public candidate (visibility = PUBLIC).
-        4. Longest common prefix between parent_module and test_module.
-        """
+        'Disambiguate candidates by call context using four ordered criteria.\n\nApply in order until one candidate remains:\n1. The function parent_module is test_module or its prefix.\n2. Arity compatibility: n_args falls within the signature interval.\n3. The only public candidate (visibility = PUBLIC).\n4. Longest common prefix between parent_module and test_module.'
         remaining = list(candidates)
 
         # Criterion 1 - candidate parent_module equals or prefixes test_module.
@@ -212,10 +174,7 @@ class _IndexProduction:
         test_module: str = "",
         n_args: int | None = None,
     ) -> FunctionRecord | None:
-        """Resolve a "module.name" target (from ``from X import Y``).
-
-        Search by exact key first, then by package and simple-name match.
-        """
+        'Resolve a "module.name" target (from ``from X import Y``).\n\nSearch by exact key first, then by package and simple-name match.'
         if target_symbol in self.by_full_key:
             return self.by_full_key[target_symbol]
         parts = target_symbol.rsplit(".", 1)
@@ -231,7 +190,7 @@ class _IndexProduction:
         test_module: str = "",
         n_args: int | None = None,
     ) -> FunctionRecord | None:
-        """Return the FunctionRecord when a simple name is unambiguous."""
+        'Return the FunctionRecord when a simple name is unambiguous.'
         return self._resolve_unique(self.by_simple_name.get(identifier_name, []), identifier_name, test_module, n_args)
 
     def find_in_module(
@@ -241,7 +200,7 @@ class _IndexProduction:
         test_module: str = "",
         n_args: int | None = None,
     ) -> FunctionRecord | None:
-        """Find a function named ``identifier_name`` in module or package ``module_prefix``."""
+        'Find a function named ``identifier_name`` in module or package ``module_prefix``.'
         candidates = [fn for fn in self.by_simple_name.get(identifier_name, []) if self._in_module(fn, module_prefix)]
         return self._resolve_unique(candidates, f"{module_prefix}.{identifier_name}", test_module, n_args)
 
@@ -253,7 +212,7 @@ class _IndexProduction:
         test_module: str = "",
         n_args: int | None = None,
     ) -> FunctionRecord | None:
-        """Find method ``cls_name.method_name`` in module or package ``module_prefix``."""
+        'Find method ``cls_name.method_name`` in module or package ``module_prefix``.'
         key_qname = f"{cls_name}.{method_name}"
         candidates = [
             fn
@@ -264,7 +223,7 @@ class _IndexProduction:
 
 
 def _build_index_production(modules: list[ModuleRecord]) -> _IndexProduction:
-    """Build the production-function index from all modules."""
+    'Build the production-function index from all modules.'
     index = _IndexProduction()
     modules_prod = [m for m in modules if not m.is_test and not m.is_stub]
     for fn in iter_functions(modules_prod):
@@ -273,7 +232,7 @@ def _build_index_production(modules: list[ModuleRecord]) -> _IndexProduction:
 
 
 def _indexer_function(fn: FunctionRecord, module_name: str, index: _IndexProduction) -> None:
-    """Add a FunctionRecord to the index."""
+    'Add a FunctionRecord to the index.'
     mapping_key = f"{module_name}.{fn.qualified_name}"
     index.by_full_key[mapping_key] = fn
     index.by_simple_name.setdefault(name_simple(fn.qualified_name), []).append(fn)
@@ -287,13 +246,7 @@ def _indexer_function(fn: FunctionRecord, module_name: str, index: _IndexProduct
 def _build_alias_maps(
     imports: list[ImportRecord],
 ) -> tuple[dict[str, str], dict[str, str]]:
-    """Build alias maps from a module's imports.
-
-    Return ``(direct_aliases, module_aliases)``:
-
-    - ``direct_aliases``: local_name -> ``"module.name"`` (``from X import Y [as Z]``)
-    - ``module_aliases``: local_prefix -> module (``import X [as Y]``)
-    """
+    'Build alias maps from a module\'s imports.\n\nReturn ``(direct_aliases, module_aliases)``:\n\n- ``direct_aliases``: local_name -> ``"module.name"`` (``from X import Y [as Z]``)\n- ``module_aliases``: local_prefix -> module (``import X [as Y]``)'
     direct_aliases: dict[str, str] = {}
     module_aliases: dict[str, str] = {}
     for imp in imports:
@@ -314,14 +267,14 @@ def _build_alias_maps(
 
 
 class _CallCollector(ast.NodeVisitor):
-    """Collect all ast.Call nodes in an AST subtree."""
+    'Collect all ast.Call nodes in an AST subtree.'
 
     def __init__(self) -> None:
-        """Initialize the call list."""
+        'Initialize the call list.'
         self.calls: list[ast.Call] = []
 
     def visit_Call(self, node: ast.Call) -> None:
-        """Record the call and continue visiting."""
+        'Record the call and continue visiting.'
         self.calls.append(node)
         self.generic_visit(node)
 
@@ -332,15 +285,12 @@ class _CallCollector(ast.NodeVisitor):
 
 
 def _is_unittest_class(node: ast.ClassDef) -> bool:
-    """Return True when a class inherits unittest.TestCase."""
+    'Return True when a class inherits unittest.TestCase.'
     return any("TestCase" in ast.unparse(base) for base in node.bases)
 
 
 def _detect_framework(node: ast.ClassDef | None, imports: list[ImportRecord]) -> str:
-    """Infer the test framework from the class and module imports.
-
-    Priority: unittest (TestCase inheritance) > pytest (pytest import) > unknown.
-    """
+    'Infer the test framework from the class and module imports.\n\nPriority: unittest (TestCase inheritance) > pytest (pytest import) > unknown.'
     if node is not None and _is_unittest_class(node):
         return "unittest"
     if any(imp.module == "pytest" or imp.module.startswith("pytest.") for imp in imports):
@@ -354,18 +304,14 @@ def _detect_framework(node: ast.ClassDef | None, imports: list[ImportRecord]) ->
 
 
 class _TestLinksVisitor(ast.NodeVisitor):
-    """Visit a test file and collect links from calls to production functions.
-
-    Maintain a class-context stack to build qualified test-function names
-    (for example, ``TestHelpers.test_bounds``).
-    """
+    'Visit a test file and collect links from calls to production functions.\n\nMaintain a class-context stack to build qualified test-function names\n(for example, ``TestHelpers.test_bounds``).'
 
     def __init__(
         self,
         module_record: ModuleRecord,
         index: _IndexProduction,
     ) -> None:
-        """Initialize the visitor with the test module and production index."""
+        'Initialize the visitor with the test module and production index.'
         self._module = module_record
         self._index = index
         self._direct_aliases, self._module_aliases = _build_alias_maps(module_record.imports)
@@ -373,22 +319,22 @@ class _TestLinksVisitor(ast.NodeVisitor):
         self.links: list[tuple[str, TestReference]] = []  # (production function key, reference)
 
     def visit_ClassDef(self, node: ast.ClassDef) -> None:
-        """Visit a test class while maintaining framework context."""
+        'Visit a test class while maintaining framework context.'
         framework = _detect_framework(node, self._module.imports)
         self._class_stack.append((node.name, framework))
         self.generic_visit(node)
         self._class_stack.pop()
 
     def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
-        """Visit a synchronous function definition."""
+        'Visit a synchronous function definition.'
         self._process_function_node(node)
 
     def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:
-        """Visit an asynchronous function definition."""
+        'Visit an asynchronous function definition.'
         self._process_function_node(node)
 
     def _process_function_node(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
-        """Process a function node: analyze calls for tests, otherwise continue visiting."""
+        'Process a function node: analyze calls for tests, otherwise continue visiting.'
         if not node.name.startswith("test"):
             self.generic_visit(node)
             return
@@ -420,7 +366,7 @@ class _TestLinksVisitor(ast.NodeVisitor):
             self.links.append((fn_key, ref))
 
     def _resolve_call(self, call_node: ast.Call) -> FunctionRecord | None:
-        """Resolve an ast.Call node to a production FunctionRecord."""
+        'Resolve an ast.Call node to a production FunctionRecord.'
         test_module = self._module.module_name
         n_args = _call_argument_count(call_node)
         func = call_node.func
@@ -431,13 +377,13 @@ class _TestLinksVisitor(ast.NodeVisitor):
         return None
 
     def _resolve_name(self, identifier_name: str, test_module: str, n_args: int | None) -> FunctionRecord | None:
-        """Resolve a direct call ``f(...)``."""
+        'Resolve a direct call ``f(...)``.'
         if identifier_name in self._direct_aliases:
             return self._index.find_by_direct_target(self._direct_aliases[identifier_name], test_module, n_args)
         return self._index.find_by_unique_simple_name(identifier_name, test_module, n_args)
 
     def _resolve_attribute(self, attr_node: ast.Attribute, test_module: str, n_args: int | None) -> FunctionRecord | None:
-        """Resolve an attribute call ``obj.f(...)`` or ``obj.Cls.f(...)``."""
+        'Resolve an attribute call ``obj.f(...)`` or ``obj.Cls.f(...)``.'
         item_value = attr_node.value
         attr = attr_node.attr
 
@@ -466,7 +412,7 @@ def _populate_test_coverage(
     module_name: str,
     links: dict[str, list[TestReference]],
 ) -> None:
-    """Populate a FunctionRecord test_coverage field from the link mapping."""
+    'Populate a FunctionRecord test_coverage field from the link mapping.'
     fn_key = f"{module_name}.{fn.qualified_name}"
     raw_references = links.get(fn_key, [])
 
@@ -497,18 +443,7 @@ def _populate_test_coverage(
 
 
 def link_test_functions(modules: list[ModuleRecord]) -> None:
-    """Enrich production FunctionRecords with static TestCoverage.
-
-    Use pure AST analysis of test modules to detect production functions called
-    directly by test functions. Mutate FunctionRecords in place. Always run after
-    loading the cache because results are not saved in the per-module cache.
-
-    Parameters
-    ----------
-    modules : list[ModuleRecord]
-        Complete list of project modules (tests and production combined).
-
-    """
+    'Enrich production FunctionRecords with static TestCoverage.\n\nUse pure AST analysis of test modules to detect production functions called\ndirectly by test functions. Mutate FunctionRecords in place. Always run after\nloading the cache because results are not saved in the per-module cache.\n\nParameters\n----------'
     index = _build_index_production(modules)
     links: dict[str, list[TestReference]] = {}
 

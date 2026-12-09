@@ -1,10 +1,6 @@
 # Copyright (c) 2026 DocMeThis SAS. All rights reserved.
 
-"""AST analysis - parse and extract function and class identities.
-
-Use only the standard ``ast`` module (DEC-001). Log and ignore parsing errors
-(DEC-T03).
-"""
+'AST analysis - parse and extract function and class identities.\n\nUse only the standard ``ast`` module (DEC-001). Log and ignore parsing errors\n(DEC-T03).'
 
 from __future__ import annotations
 
@@ -79,24 +75,7 @@ _IMPLICIT_PARAMETERS: frozenset[str] = frozenset({"self", "cls"})
 
 
 def _format_default_value(default: ast.expr | None) -> str:
-    """Return the string representation of a parameter's default value.
-
-    - ``None``: ``MISSING_VALUE``
-    - Simple constant: literal representation (for example, ``"42"``, ``"None"``)
-    - Complex expression: ``SPECIAL_VALUE``
-
-    Parameters
-    ----------
-    default : ast.expr | None
-        The AST node representing the parameter's default value, or None if the parameter has no default.
-
-    Returns
-    -------
-    str
-        Returns a string representing the parameter default value: MISSING_VALUE if default is None, the literal representation if
-        it is a simple constant, or SPECIAL_VALUE for complex expressions.
-
-    """
+    'Return the string representation of a parameter\'s default value.\n\n- ``None``: ``MISSING_VALUE``\n- Simple constant: literal representation (for example, ``"42"``, ``"None"``)\n- Complex expression: ``SPECIAL_VALUE``\n\nParameters\n----------'
     if default is None:
         return MISSING_VALUE
     if isinstance(default, ast.Constant):
@@ -105,20 +84,7 @@ def _format_default_value(default: ast.expr | None) -> str:
 
 
 def _extract_parameters(node: ast.FunctionDef | ast.AsyncFunctionDef) -> list[Parameter]:
-    """Extract function parameters from its AST node.
-
-    Parameters
-    ----------
-    node : ast.FunctionDef | ast.AsyncFunctionDef
-        The AST node of the function definition from which to extract parameters.
-
-    Returns
-    -------
-    list[Parameter]
-        A list of Parameter objects representing the parameters extracted from the AST node, in the order they appear in the
-        function signature.
-
-    """
+    'Extract function parameters from its AST node.\n\nParameters\n----------\n\nnode : ast.FunctionDef | ast.AsyncFunctionDef\n    The AST node of the function definition from which to extract parameters.'
     args = node.args
     params: list[Parameter] = []
 
@@ -189,20 +155,7 @@ def _extract_parameters(node: ast.FunctionDef | ast.AsyncFunctionDef) -> list[Pa
 
 
 def _extract_decorators(node: ast.FunctionDef | ast.AsyncFunctionDef) -> list[Decorator]:
-    """Extract function decorators from its AST node.
-
-    Parameters
-    ----------
-    node : ast.FunctionDef | ast.AsyncFunctionDef
-        The AST node representing a function or async function definition from which decorators are extracted.
-
-    Returns
-    -------
-    list[Decorator]
-        A list of Decorator objects representing each decorator extracted from the function or async function AST node, in source
-        order.
-
-    """
+    'Extract function decorators from its AST node.\n\nParameters\n----------\n\nReturns\n-------\nlist[Decorator]\n    A list of Decorator objects representing each decorator extracted from the function or async function AST node, in source\n    order.'
     return [
         Decorator(
             full_decorator=ast.unparse(dec),
@@ -213,19 +166,7 @@ def _extract_decorators(node: ast.FunctionDef | ast.AsyncFunctionDef) -> list[De
 
 
 def _build_signature(node: ast.FunctionDef | ast.AsyncFunctionDef) -> Signature:
-    """Build a function Signature from its AST node.
-
-    Parameters
-    ----------
-    node : ast.FunctionDef | ast.AsyncFunctionDef
-        The AST node representing the function or async function definition from which to build the signature.
-
-    Returns
-    -------
-    Signature
-        A Signature object containing the extracted parameters, return annotation, and decorators from the given AST node.
-
-    """
+    'Build a function Signature from its AST node.\n\nParameters\n----------'
     return Signature(
         parameters=_extract_parameters(node),
         return_annotation=ast.unparse(node.returns) if node.returns else MISSING_VALUE,
@@ -234,24 +175,7 @@ def _build_signature(node: ast.FunctionDef | ast.AsyncFunctionDef) -> Signature:
 
 
 def _imports_from_import_node(node: ast.Import, *, conditional: bool, type_checking_only: bool) -> list[ImportRecord]:
-    """Build ImportRecords from an ast.Import node.
-
-    Parameters
-    ----------
-    node : ast.Import
-        The ast.Import node from which to extract import records.
-    conditional : bool
-        Indicates whether the import is considered conditional.
-    type_checking_only : bool
-        Indicates whether the import is used only for type checking; this flag is passed through to each generated ImportRecord.
-
-    Returns
-    -------
-    list[ImportRecord]
-        Returns a list of ImportRecord objects, one for each alias in the given ast.Import node, with the module, alias,
-        conditional, and type_checking_only fields populated from the node and arguments.
-
-    """
+    'Build ImportRecords from an ast.Import node.\n\nParameters\n----------\n\nnode : ast.Import\n    The ast.Import node from which to extract import records.'
     return [
         ImportRecord(
             module=alias.name,
@@ -265,23 +189,7 @@ def _imports_from_import_node(node: ast.Import, *, conditional: bool, type_check
 
 
 def _imports_from_import_from_node(node: ast.ImportFrom, *, conditional: bool, type_checking_only: bool) -> list[ImportRecord]:
-    """Build ImportRecords from an ast.ImportFrom node.
-
-    Parameters
-    ----------
-    node : ast.ImportFrom
-        The ast.ImportFrom node representing the import-from statement to convert into ImportRecord objects.
-    conditional : bool
-        Whether the import represented by the node is conditional; this value is propagated to each generated ImportRecord.
-    type_checking_only : bool
-        A boolean flag indicating whether the import statements being processed are type-checking-only imports.
-
-    Returns
-    -------
-    list[ImportRecord]
-        A list of ImportRecord objects representing the imports from the given ast.ImportFrom node.
-
-    """
+    'Build ImportRecords from an ast.ImportFrom node.\n\nParameters\n----------\n\nnode : ast.ImportFrom\n    The ast.ImportFrom node representing the import-from statement to convert into ImportRecord objects.\n\nconditional : bool\n    Whether the import represented by the node is conditional; this value is propagated to each generated ImportRecord.'
     module = "." * (node.level or 0) + (node.module or "")
     return [
         ImportRecord(
@@ -296,25 +204,7 @@ def _imports_from_import_from_node(node: ast.ImportFrom, *, conditional: bool, t
 
 
 def _imports_from_statements(stmts: list[ast.stmt], *, conditional: bool, type_checking_only: bool) -> list[ImportRecord]:
-    """Extract ImportRecords from statements with the given markers.
-
-    Parameters
-    ----------
-    stmts : list[ast.stmt]
-        The list of AST statement nodes to process. Each statement is inspected to determine whether it is an import statement
-        (ast.Import or ast.ImportFrom), and any such statements are used to generate ImportRecords.
-    conditional : bool
-        Whether the import statements being processed are conditional.
-    type_checking_only : bool
-        Flag indicating whether the imports should be recorded as type-checking-only, used to mark each extracted ImportRecord
-        accordingly.
-
-    Returns
-    -------
-    list[ImportRecord]
-        A list of ImportRecord objects extracted from the given statements.
-
-    """
+    'Extract ImportRecords from statements with the given markers.\n\nParameters\n----------\n\nstmts : list[ast.stmt]\n    The list of AST statement nodes to process. Each statement is inspected to determine whether it is an import statement\n    (ast.Import or ast.ImportFrom), and any such statements are used to generate ImportRecords.\n\ntype_checking_only : bool\n    Flag indicating whether the imports should be recorded as type-checking-only, used to mark each extracted ImportRecord\n    accordingly.'
     result: list[ImportRecord] = []
     for stmt in stmts:
         if isinstance(stmt, ast.Import):
@@ -325,20 +215,7 @@ def _imports_from_statements(stmts: list[ast.stmt], *, conditional: bool, type_c
 
 
 def _is_try_import_error(node: ast.Try) -> bool:
-    """Return True when a try block catches ImportError or ModuleNotFoundError.
-
-    Parameters
-    ----------
-    node : ast.Try
-        The AST try node to inspect for handlers that catch ImportError or ModuleNotFoundError.
-
-    Returns
-    -------
-    bool
-        Return True if the try statement contains an exception handler that catches ImportError or ModuleNotFoundError, otherwise
-        return False.
-
-    """
+    'Return True when a try block catches ImportError or ModuleNotFoundError.\n\nParameters\n----------'
     return any(
         handler.type is not None
         and (
@@ -350,20 +227,7 @@ def _is_try_import_error(node: ast.Try) -> bool:
 
 
 def _is_type_checking_if(node: ast.If) -> bool:
-    """Return True when an if tests TYPE_CHECKING (simple or typing.TYPE_CHECKING).
-
-    Parameters
-    ----------
-    node : ast.If
-        The AST If node to inspect.
-
-    Returns
-    -------
-    bool
-        True if the if condition is a TYPE_CHECKING reference, either as a bare name or as an attribute access such as
-        typing.TYPE_CHECKING; False otherwise.
-
-    """
+    'Return True when an if tests TYPE_CHECKING (simple or typing.TYPE_CHECKING).\n\nParameters\n----------'
     test = node.test
     if isinstance(test, ast.Name) and test.id == "TYPE_CHECKING":
         return True
@@ -371,30 +235,7 @@ def _is_type_checking_if(node: ast.If) -> bool:
 
 
 def _extract_module_imports(tree: ast.Module) -> tuple[list[ImportRecord], bool]:
-    """Extract top-level imports with conditional markers.
-
-    Handle:
-
-    - direct imports
-    - ``try/except ImportError`` -> ``conditional=True``
-    - ``if TYPE_CHECKING`` -> ``type_checking_only=True``
-    - ``from __future__ import annotations`` -> ``future_annotations=True``
-
-    Return ``(imports, future_annotations)``.
-
-    Parameters
-    ----------
-    tree : ast.Module
-        The AST module node representing the parsed source code whose top-level import statements are extracted and analyzed.
-
-    Returns
-    -------
-    tuple[list[ImportRecord], bool]
-        Returns a tuple whose first element is a list of ImportRecord objects representing the top-level imports extracted from
-        the module, and whose second element is a boolean flag that is True when the module includes a future annotations import
-        and False otherwise.
-
-    """
+    'Extract top-level imports with conditional markers.\n\nHandle:\n\n- direct imports\n- ``try/except ImportError`` -> ``conditional=True``\n- ``if TYPE_CHECKING`` -> ``type_checking_only=True``\n- ``from __future__ import annotations`` -> ``future_annotations=True``\n\nReturn ``(imports, future_annotations)``.\n\nParameters\n----------\n\ntree : ast.Module\n    The AST module node representing the parsed source code whose top-level import statements are extracted and analyzed.\n\nReturns\n-------\ntuple[list[ImportRecord], bool]\n    Returns a tuple whose first element is a list of ImportRecord objects representing the top-level imports extracted from\n    the module, and whose second element is a boolean flag that is True when the module includes a future annotations import\n    and False otherwise.'
     imports: list[ImportRecord] = []
     future_annotations = False
 
@@ -417,24 +258,7 @@ def _extract_module_imports(tree: ast.Module) -> tuple[list[ImportRecord], bool]
 
 
 def _compute_type_confidence(types: ResolvedTypes | None) -> Confidence:
-    """Return the overall confidence of resolved types.
-
-    The overall confidence is the lowest confidence among all resolved types. Return ``ABSENT`` when no type was resolved (empty
-    dict and missing return).
-
-    Parameters
-    ----------
-    types : ResolvedTypes | None
-        The resolved type information to compute confidence from, containing parameter types and an optional return type; pass
-        None when no type information is available.
-
-    Returns
-    -------
-    Confidence
-        The overall confidence of the resolved types, equal to the lowest confidence among all resolved types. Returns ABSENT if
-        no types were resolved (no parameters and no return type).
-
-    """
+    'Return the overall confidence of resolved types.\n\nThe overall confidence is the lowest confidence among all resolved types. Return ``ABSENT`` when no type was resolved (empty\ndict and missing return).\n\nParameters\n----------\n\ntypes : ResolvedTypes | None\n    The resolved type information to compute confidence from, containing parameter types and an optional return type; pass\n    None when no type information is available.'
     if types is None:
         return Confidence.ABSENT
     confidences = [ti.confidence for ti in types.parameters.values()]
@@ -450,24 +274,7 @@ def _compute_type_confidence(types: ResolvedTypes | None) -> Confidence:
 
 
 def _build_resolved_types(node: ast.FunctionDef | ast.AsyncFunctionDef) -> ResolvedTypes | None:
-    """Build ResolvedTypes from a function's explicit annotations.
-
-    Phase 1 (iteration 2): explicit annotations only, normalized to PEP 585/604. Exclude implicit parameters (``self``, ``cls``).
-    Return ``None`` when no annotation is present.
-
-    Parameters
-    ----------
-    node : ast.FunctionDef | ast.AsyncFunctionDef
-        AST node representing the function or async function definition whose explicit annotations are used to build resolved
-        types.
-
-    Returns
-    -------
-    ResolvedTypes | None
-        Builds a ResolvedTypes object from a function's explicit type annotations, normalizing them to PEP 585/604 and excluding
-        implicit parameters such as self and cls. Returns None when no parameter or return annotation is present.
-
-    """
+    "Build ResolvedTypes from a function's explicit annotations.\n\nPhase 1 (iteration 2): explicit annotations only, normalized to PEP 585/604. Exclude implicit parameters (``self``, ``cls``).\nReturn ``None`` when no annotation is present.\n\nParameters\n----------\n\nnode : ast.FunctionDef | ast.AsyncFunctionDef\n    AST node representing the function or async function definition whose explicit annotations are used to build resolved\n    types."
     params = _extract_parameters(node)
 
     parameters: dict[str, TypeInfo] = {}
@@ -507,31 +314,7 @@ def extract_module_record(  # noqa: PLR0913
     file_hash: str,
     mixin_max_methods: int = DEFAULT_MIXIN_MAX_METHODS,
 ) -> ModuleRecord | None:
-    """Extract a ModuleRecord from a Python file.
-
-    Return ``None`` when the file cannot be parsed. Progressive fields keep their default values.
-
-    Parameters
-    ----------
-    source_path : Path
-        The filesystem path of the Python source file to parse and extract a ModuleRecord from.
-    module_name : str
-        The fully qualified name of the module being extracted, used to populate the ModuleRecord and determine visibility.
-    is_stub : bool
-        Indicates whether the source file is a stub file, typically with a .pyi extension.
-    is_test : bool
-        Indicates whether the source file is considered a test module.
-    file_hash : str
-        Hash of the file's contents used to uniquely identify the module version.
-    mixin_max_methods : int
-        Maximum number of methods a class may have to be classified as a mixin during extraction.
-
-    Returns
-    -------
-    ModuleRecord | None
-        Returns a ModuleRecord when the source file is parsed successfully, or None when the file cannot be parsed.
-
-    """
+    "Extract a ModuleRecord from a Python file.\n\nReturn ``None`` when the file cannot be parsed. Progressive fields keep their default values.\n\nParameters\n----------\n\nmodule_name : str\n    The fully qualified name of the module being extracted, used to populate the ModuleRecord and determine visibility.\n\nis_stub : bool\n    Indicates whether the source file is a stub file, typically with a .pyi extension.\n\nfile_hash : str\n    Hash of the file's contents used to uniquely identify the module version."
     outcome = parse_file_with_lines(source_path)
     if outcome is None:
         return None
@@ -578,40 +361,7 @@ def extract_module_record(  # noqa: PLR0913
 
 
 class ExtractionVisitor(ast.NodeVisitor):
-    """AST visitor that extracts functions and classes from a module.
-
-    Maintain context stacks to compute qualified names
-    (for example, ``OuterClass.InnerClass.method``).
-
-    Parameters
-    ----------
-    source_path : Path
-        Path to the source file that the visitor will analyze.
-    module_name : str
-        Name of the module being analyzed, used to associate extracted records with their originating module.
-    lines : list[str] | None = None
-        Optional list of source code lines to associate with the visitor. When omitted or None, an empty list is used.
-    mixin_max_methods : int
-        Maximum number of methods a class may define for it to still be treated as a mixin during extraction.
-
-    Attributes
-    ----------
-    source_path : Path
-        Path to the source file being analyzed.
-    module_name : str
-        Name of the module being analyzed.
-    function_records : list[FunctionRecord]
-        Extracted function records.
-    classes : list[ClassRecord]
-        Extracted class records.
-    top_level_function_nodes : list[ast.FunctionDef | ast.AsyncFunctionDef]
-        Top-level AST function nodes used by build_module_skeleton.
-    top_level_class_nodes : list[ast.ClassDef]
-        Top-level AST class nodes used by build_module_skeleton.
-    has_dynamic_namespace : bool
-        Whether module-level namespace access prevents closed implementation facts.
-
-    """
+    'AST visitor that extracts functions and classes from a module.\n\nMaintain context stacks to compute qualified names\n(for example, ``OuterClass.InnerClass.method``).\n\nParameters\n----------\n\nsource_path : Path\n    Path to the source file that the visitor will analyze.\n\nmixin_max_methods : int\n    Maximum number of methods a class may define for it to still be treated as a mixin during extraction.'
 
     def __init__(
         self,
@@ -620,20 +370,7 @@ class ExtractionVisitor(ast.NodeVisitor):
         lines: list[str] | None = None,
         mixin_max_methods: int = DEFAULT_MIXIN_MAX_METHODS,
     ) -> None:
-        """Initialize the visitor with the file path, module name, and source lines.
-
-        Parameters
-        ----------
-        source_path : Path
-            Path to the source file that the visitor will analyze.
-        module_name : str
-            Name of the module being analyzed, used to associate extracted records with their originating module.
-        lines : list[str] | None = None
-            Optional list of source code lines to associate with the visitor. When omitted or None, an empty list is used.
-        mixin_max_methods : int
-            Maximum number of methods a class may define for it to still be treated as a mixin during extraction.
-
-        """
+        'Initialize the visitor with the file path, module name, and source lines.\n\nParameters\n----------\n\nsource_path : Path\n    Path to the source file that the visitor will analyze.\n\nmodule_name : str\n    Name of the module being analyzed, used to associate extracted records with their originating module.\n\nlines : list[str] | None = None\n    Optional list of source code lines to associate with the visitor. When omitted or None, an empty list is used.\n\nmixin_max_methods : int\n    Maximum number of methods a class may define for it to still be treated as a mixin during extraction.'
         self.source_path = source_path
         self.module_name = module_name
         self._lines: list[str] = lines or []
@@ -655,14 +392,7 @@ class ExtractionVisitor(ast.NodeVisitor):
         self._overload_stack: list[dict[str, list[ast.FunctionDef | ast.AsyncFunctionDef]]] = [{}]
 
     def visit_Module(self, node: ast.Module) -> None:
-        """Track module bindings without treating function locals as global decorator aliases.
-
-        Parameters
-        ----------
-        node : ast.Module
-            Module tree supplying bindings, annotation policy and definition-time namespace effects.
-
-        """
+        'Track module bindings without treating function locals as global decorator aliases.\n\nParameters\n----------\n\nnode : ast.Module\n    Module tree supplying bindings, annotation policy and definition-time namespace effects.'
         self._exception_types = exception_type_bindings(node)
         _, self._future_annotations = _extract_module_imports(node)
         self._module_bound_names = set(scope_bindings(node.body, include_annotations=not self._future_annotations))
@@ -674,36 +404,15 @@ class ExtractionVisitor(ast.NodeVisitor):
         self.generic_visit(node)
 
     def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
-        """Visit a synchronous function definition.
-
-        Parameters
-        ----------
-        node : ast.FunctionDef
-            The AST node representing the synchronous function definition to visit.
-
-        """
+        'Visit a synchronous function definition.\n\nParameters\n----------\n\nnode : ast.FunctionDef\n    The AST node representing the synchronous function definition to visit.'
         self._process_function(node)
 
     def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:
-        """Visit an asynchronous function definition.
-
-        Parameters
-        ----------
-        node : ast.AsyncFunctionDef
-            The AST node representing the asynchronous function definition to visit.
-
-        """
+        'Visit an asynchronous function definition.\n\nParameters\n----------\n\nnode : ast.AsyncFunctionDef\n    The AST node representing the asynchronous function definition to visit.'
         self._process_function(node)
 
     def visit_ClassDef(self, node: ast.ClassDef) -> None:
-        """Visit a class definition.
-
-        Parameters
-        ----------
-        node : ast.ClassDef
-            The AST class definition node to visit.
-
-        """
+        'Visit a class definition.\n\nParameters\n----------'
         qualified_name = self._global_qualified_name(node.name)
         is_top_level = not self._class_stack
         if any(
@@ -755,23 +464,7 @@ class ExtractionVisitor(ast.NodeVisitor):
         node: ast.FunctionDef | ast.AsyncFunctionDef,
         overloads: list[ast.FunctionDef | ast.AsyncFunctionDef] | None = None,
     ) -> None:
-        """Process a function definition (sync or async).
-
-        ``overloads`` is provided only by :meth:`_finalize_overloads`, which promotes an
-        orphan overload to a ``FunctionRecord``. The ``@overload`` short circuit is then bypassed and the existing signatures are
-        injected as-is.
-
-        Parameters
-        ----------
-        node : ast.FunctionDef | ast.AsyncFunctionDef
-            The AST node representing the function definition to process, either a synchronous function (ast.FunctionDef) or an
-            asynchronous function (ast.AsyncFunctionDef).
-        overloads : list[ast.FunctionDef | ast.AsyncFunctionDef] | None = None
-            Optional list of overloaded function definition AST nodes associated with this function. When provided by
-            _finalize_overloads, it promotes an orphan overload and bypasses the @overload short circuit, injecting existing
-            signatures as-is. If None, overloads are either collected from the current overload stack or absent.
-
-        """
+        'Process a function definition (sync or async).\n\n``overloads`` is provided only by :meth:`_finalize_overloads`, which promotes an\norphan overload to a ``FunctionRecord``. The ``@overload`` short circuit is then bypassed and the existing signatures are\ninjected as-is.\n\nParameters\n----------\n\nnode : ast.FunctionDef | ast.AsyncFunctionDef\n    The AST node representing the function definition to process, either a synchronous function (ast.FunctionDef) or an\n    asynchronous function (ast.AsyncFunctionDef).'
         qualified_name = self._global_qualified_name(node.name)
 
         # Accumulate @overload definitions without creating a FunctionRecord (DEC-023).
@@ -838,14 +531,7 @@ class ExtractionVisitor(ast.NodeVisitor):
             self.function_records.append(record)
 
     def _finalize_overloads(self) -> None:
-        """Consume overloads in the current scope that no implementation claimed.
-
-        This covers a ``.pyi`` or overload-only module, where no implementation
-        empties the buffer, and overloads declared **after** an implementation.
-        Per it.10 (phase 1), attach signatures to the last ``FunctionRecord`` with
-        the same name. If none exists, promote the last overload to a
-        ``FunctionRecord`` so the function is not lost.
-        """
+        'Consume overloads in the current scope that no implementation claimed.\n\nThis covers a ``.pyi`` or overload-only module, where no implementation\nempties the buffer, and overloads declared **after** an implementation.\nPer it.10 (phase 1), attach signatures to the last ``FunctionRecord`` with\nthe same name. If none exists, promote the last overload to a\n``FunctionRecord`` so the function is not lost.'
         buffer = self._overload_stack[-1]
         remaining = list(buffer.items())
         buffer.clear()
@@ -859,20 +545,7 @@ class ExtractionVisitor(ast.NodeVisitor):
             existing.overload_signatures.extend(_build_signature(node) for node in nodes)
 
     def _last_record(self, qualified_name: str) -> FunctionRecord | None:
-        """Return the last FunctionRecord produced in the current scope for this name.
-
-        Parameters
-        ----------
-        qualified_name : str
-            The qualified name of the function or method whose last FunctionRecord should be returned.
-
-        Returns
-        -------
-        FunctionRecord | None
-            The last FunctionRecord in the current scope whose qualified_name matches the given qualified_name, or None if no
-            matching record exists.
-
-        """
+        'Return the last FunctionRecord produced in the current scope for this name.\n\nParameters\n----------\n\nReturns\n-------\nFunctionRecord | None\n    The last FunctionRecord in the current scope whose qualified_name matches the given qualified_name, or None if no\n    matching record exists.'
         records = self._class_stack[-1].methods if self._class_stack else self.function_records
         for record in reversed(records):
             if record.qualified_name == qualified_name:
@@ -880,75 +553,25 @@ class ExtractionVisitor(ast.NodeVisitor):
         return None
 
     def finalize(self) -> None:
-        """Finalize extraction; call after ``visit()`` on the module tree.
-
-        Empty the module-level overload buffer. Class buffers are emptied when
-        leaving each ``visit_ClassDef``.
-        """
+        'Finalize extraction; call after ``visit()`` on the module tree.\n\nEmpty the module-level overload buffer. Class buffers are emptied when\nleaving each ``visit_ClassDef``.'
         self._finalize_overloads()
 
     def _composed_class_visibility(self, identifier_name: str) -> Visibility:
-        """Return a class's visibility combined with nested-container visibility.
-
-        M1 flattens nested classes into separate records: a public ``Inner`` class
-        inside private ``__Outer`` is private.
-
-        Parameters
-        ----------
-        identifier_name : str
-            The class identifier whose composed visibility should be computed.
-
-        Returns
-        -------
-        Visibility
-            Return the effective visibility of a class after combining its own name-based visibility with the visibility of its
-            innermost enclosing class, if any. Nested classes are flattened by M1, so a public inner class inside a private outer
-            class is considered private.
-
-        """
+        "Return a class's visibility combined with nested-container visibility.\n\nM1 flattens nested classes into separate records: a public ``Inner`` class\ninside private ``__Outer`` is private.\n\nParameters\n----------\n\nidentifier_name : str\n    The class identifier whose composed visibility should be computed.\n\nReturns\n-------\nVisibility\n    Return the effective visibility of a class after combining its own name-based visibility with the visibility of its\n    innermost enclosing class, if any. Nested classes are flattened by M1, so a public inner class inside a private outer\n    class is considered private."
         symbol_visibility = _determine_visibility(identifier_name)
         if not self._class_stack:
             return symbol_visibility
         return effective_visibility(self._class_stack[-1].visibility, symbol_visibility)
 
     def _global_qualified_name(self, identifier_name: str) -> str:
-        """Return the global qualified name including the module prefix (DEC-022).
-
-        Format: ``{qualified_module}.{local_qualname}``, for example,
-        ``"docmethis.orchestrateur.cli.main"``. Methods use their class's already globally qualified name as prefix.
-
-        Parameters
-        ----------
-        identifier_name : str
-            The local identifier name to be prefixed with the module or class qualified name to form the global qualified name.
-
-        Returns
-        -------
-        str
-            The fully qualified global name for the given identifier, consisting of the module prefix (or the current class's
-            globally qualified name when inside a class) followed by the identifier name.
-
-        """
+        'Return the global qualified name including the module prefix (DEC-022).\n\nFormat: ``{qualified_module}.{local_qualname}``, for example,\n``"docmethis.orchestrateur.cli.main"``. Methods use their class\'s already globally qualified name as prefix.\n\nParameters\n----------\n\nidentifier_name : str\n    The local identifier name to be prefixed with the module or class qualified name to form the global qualified name.\n\nReturns\n-------\nstr\n    The fully qualified global name for the given identifier, consisting of the module prefix (or the current class\'s\n    globally qualified name when inside a class) followed by the identifier name.'
         if not self._class_stack:
             return f"{self.module_name}.{identifier_name}"
         return f"{self._class_stack[-1].qualified_name}.{identifier_name}"
 
 
 def _determine_visibility(identifier_name: str) -> Visibility:
-    """Determine visibility from a name's prefix.
-
-    Parameters
-    ----------
-    identifier_name : str
-        The identifier name whose prefix determines the visibility classification.
-
-    Returns
-    -------
-    Visibility
-        The Visibility value corresponding to the identifier name's prefix: PUBLIC for dunder names and names without a leading
-        underscore, PRIVATE for names with two leading underscores, and PROTECTED for names with one leading underscore.
-
-    """
+    "Determine visibility from a name's prefix.\n\nParameters\n----------\n\nidentifier_name : str\n    The identifier name whose prefix determines the visibility classification."
     if identifier_name.startswith("__") and identifier_name.endswith("__"):
         # Dunder names (__init__, __str__, etc.) are public.
         return Visibility.PUBLIC
@@ -963,20 +586,7 @@ def _determine_visibility(identifier_name: str) -> Visibility:
 
 
 def _determine_module_visibility(module_name: str) -> Visibility:
-    """Determine module visibility from its qualified segments.
-
-    Parameters
-    ----------
-    module_name : str
-        The module name to analyze, provided as a dotted string of qualified segments.
-
-    Returns
-    -------
-    Visibility
-        Returns the module's visibility: Visibility.PUBLIC when every non-__init__ segment of the module name lacks a leading
-        underscore, and Visibility.PROTECTED otherwise.
-
-    """
+    "Determine module visibility from its qualified segments.\n\nParameters\n----------\n\nReturns\n-------\nVisibility\n    Returns the module's visibility: Visibility.PUBLIC when every non-__init__ segment of the module name lacks a leading\n    underscore, and Visibility.PROTECTED otherwise."
     for segment in module_name.split("."):
         if segment != "__init__" and segment.startswith("_"):
             return Visibility.PROTECTED
@@ -985,21 +595,7 @@ def _determine_module_visibility(module_name: str) -> Visibility:
 
 
 def _extract_docstring_line(node: ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef) -> int | None:
-    """Return the actual starting line of a documentable node's docstring.
-
-    Parameters
-    ----------
-    node : ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef
-        The AST node representing a module, class, function definition, or async function definition whose docstring starting line
-        should be extracted.
-
-    Returns
-    -------
-    int | None
-        The actual starting line of the documentable node's docstring, or None if the node has no docstring or its first statement
-        is not a docstring expression.
-
-    """
+    "Return the actual starting line of a documentable node's docstring.\n\nParameters\n----------\n\nnode : ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef\n    The AST node representing a module, class, function definition, or async function definition whose docstring starting line\n    should be extracted."
     if not node.body:
         return None
 
@@ -1018,23 +614,7 @@ def _determine_method_type(
     *,
     in_class: bool,
 ) -> MethodType:
-    """Determine method type from decorators and context.
-
-    Parameters
-    ----------
-    node : ast.FunctionDef | ast.AsyncFunctionDef
-        The function definition node (either ast.FunctionDef or ast.AsyncFunctionDef) to inspect for decorators and determine its
-        method type.
-    in_class : bool
-        Whether the function node is defined within a class body.
-
-    Returns
-    -------
-    MethodType
-        Returns a MethodType value that classifies the given function definition as a plain function, class method, static method,
-        property, or instance method based on its decorators and whether it is defined inside a class.
-
-    """
+    'Determine method type from decorators and context.\n\nParameters\n----------\n\nnode : ast.FunctionDef | ast.AsyncFunctionDef\n    The function definition node (either ast.FunctionDef or ast.AsyncFunctionDef) to inspect for decorators and determine its\n    method type.\n\nin_class : bool\n    Whether the function node is defined within a class body.\n\nReturns\n-------\nMethodType\n    Returns a MethodType value that classifies the given function definition as a plain function, class method, static method,\n    property, or instance method based on its decorators and whether it is defined inside a class.'
     if not in_class:
         return MethodType.FUNCTION
 
@@ -1058,7 +638,7 @@ def _determine_method_type(
 def _determine_property_accessor(
     node: ast.FunctionDef | ast.AsyncFunctionDef,
 ) -> PropertyAccessor | None:
-    """Return the property accessor role declared by a function decorator."""
+    'Return the property accessor role declared by a function decorator.'
     for decorator in node.decorator_list:
         if isinstance(decorator, ast.Name) and decorator.id == "property":
             return PropertyAccessor.GETTER
@@ -1068,20 +648,7 @@ def _determine_property_accessor(
 
 
 def _extract_decorator_name(node: ast.expr) -> str:
-    """Extract the simple name of an AST decorator.
-
-    Parameters
-    ----------
-    node : ast.expr
-        The AST expression node representing the decorator from which to extract the simple name.
-
-    Returns
-    -------
-    str
-        Returns the simple name extracted from the AST decorator node: the identifier for a Name node, the attribute name for an
-        Attribute node, the recursively extracted function name for a Call node, or an empty string for any other node type.
-
-    """
+    'Extract the simple name of an AST decorator.\n\nParameters\n----------\n\nReturns\n-------\nstr\n    Returns the simple name extracted from the AST decorator node: the identifier for a Name node, the attribute name for an\n    Attribute node, the recursively extracted function name for a Call node, or an empty string for any other node type.'
     if isinstance(node, ast.Name):
         return node.id
 
@@ -1095,17 +662,5 @@ def _extract_decorator_name(node: ast.expr) -> str:
 
 
 def _is_overload(node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
-    """Return whether the function has the ``@overload`` decorator (DEC-023).
-
-    Parameters
-    ----------
-    node : ast.FunctionDef | ast.AsyncFunctionDef
-        AST function definition to inspect for the presence of an @overload decorator.
-
-    Returns
-    -------
-    bool
-        Return whether the function has the @overload decorator (DEC-023).
-
-    """
+    'Return whether the function has the ``@overload`` decorator (DEC-023).\n\nParameters\n----------\n\nnode : ast.FunctionDef | ast.AsyncFunctionDef\n    AST function definition to inspect for the presence of an @overload decorator.\n\nReturns\n-------\nbool\n    Return whether the function has the @overload decorator (DEC-023).'
     return any(_extract_decorator_name(dec) == "overload" for dec in node.decorator_list)

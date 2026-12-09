@@ -1,6 +1,6 @@
 # Copyright (c) 2026 DocMeThis SAS. All rights reserved.
 
-"""Main entry point for static-analysis orchestration."""
+'Main entry point for static-analysis orchestration.'
 
 from __future__ import annotations
 
@@ -54,45 +54,7 @@ def analyze_project(
     write_cache: bool = True,
     raw_records: list[ModuleRecord] | None = None,
 ) -> ProjectRecord:
-    """Perform a complete analysis of a Python project.
-
-    1. Discover Python files.
-    2. Check the cache for each file.
-    3. Parse uncached files.
-    4. Save the cache.
-    5. Build and return the ProjectRecord.
-
-    When ``skip_dynamic`` is true, skip test execution, coverage, dynamic calls, and example generation. This saves time for tools
-    that need only static analysis, such as the audit.
-
-    When ``raw_records`` is provided, fill it with a **deep copy** of each module BEFORE project passes. Records in ``modules``
-    remain owned by the returned ``ProjectRecord`` and are mutated in place by those passes. This rebuilds a symmetric base model
-    (DIA, check module) without re-extracting unchanged files.
-
-    Parameters
-    ----------
-    root : Path
-        Root directory of the Python project to analyze. It is resolved to an absolute path before discovery and analysis begin.
-    configuration : ConfigurationDocmethis | None = None
-        Optional configuration object that controls the analysis behavior. When not provided, the configuration is loaded from the
-        project root.
-    skip_dynamic : bool = False
-        When ``skip_dynamic`` is true, skip test execution, coverage, dynamic calls, and example generation. This saves time for
-        tools that need only static analysis, such as the audit.
-    write_cache : bool = True
-        If True (default), save the updated cache to disk after parsing uncached files; if False, skip writing the cache.
-    raw_records : list[ModuleRecord] | None = None
-        If provided, this list is filled with a deep copy of each module record before project passes are applied. This allows
-        callers to access the original extracted modules after the returned ProjectRecord's modules have been mutated in place by
-        subsequent analysis passes, without re-extracting unchanged files.
-
-    Returns
-    -------
-    ProjectRecord
-        A ProjectRecord containing the completed project analysis, including the discovered modules, quality report, and analysis
-        timestamp, after all static project passes have been applied.
-
-    """
+    "Perform a complete analysis of a Python project.\n\n1. Discover Python files.\n2. Check the cache for each file.\n3. Parse uncached files.\n4. Save the cache.\n5. Build and return the ProjectRecord.\n\nWhen ``skip_dynamic`` is true, skip test execution, coverage, dynamic calls, and example generation. This saves time for tools\nthat need only static analysis, such as the audit.\n\nWhen ``raw_records`` is provided, fill it with a **deep copy** of each module BEFORE project passes. Records in ``modules``\nremain owned by the returned ``ProjectRecord`` and are mutated in place by those passes. This rebuilds a symmetric base model\n(DIA, check module) without re-extracting unchanged files.\n\nParameters\n----------\n\nroot : Path\n    Root directory of the Python project to analyze. It is resolved to an absolute path before discovery and analysis begin.\n\nskip_dynamic : bool = False\n    When ``skip_dynamic`` is true, skip test execution, coverage, dynamic calls, and example generation. This saves time for\n    tools that need only static analysis, such as the audit.\n\nwrite_cache : bool = True\n    If True (default), save the updated cache to disk after parsing uncached files; if False, skip writing the cache.\n\nraw_records : list[ModuleRecord] | None = None\n    If provided, this list is filled with a deep copy of each module record before project passes are applied. This allows\n    callers to access the original extracted modules after the returned ProjectRecord's modules have been mutated in place by\n    subsequent analysis passes, without re-extracting unchanged files."
     root = root.resolve()
 
     if configuration is None:
@@ -160,23 +122,7 @@ def analyze_project(
 
 
 def apply_project_passes(project_record: ProjectRecord, *, exception_analysis_depth: int = 2) -> dict[str, list[CallgraphEdge]]:
-    """Apply the complete static enrichment pipeline and return its callgraph.
-
-    Parameters
-    ----------
-    project_record : ProjectRecord
-        The ProjectRecord instance to be processed by the static enrichment pipeline; the passes update it with derived data and
-        use it to build the callgraph.
-    exception_analysis_depth : int
-        Maximum number of call edges followed for exception propagation. Zero keeps local facts only.
-
-    Returns
-    -------
-    dict[str, list[CallgraphEdge]]
-        A dictionary mapping callgraph node identifiers to lists of CallgraphEdge objects representing the outgoing edges from
-        each node.
-
-    """
+    'Apply the complete static enrichment pipeline and return its callgraph.\n\nParameters\n----------\n\nproject_record : ProjectRecord\n    The ProjectRecord instance to be processed by the static enrichment pipeline; the passes update it with derived data and\n    use it to build the callgraph.\n\nexception_analysis_depth : int\n    Maximum number of call edges followed for exception propagation. Zero keeps local facts only.\n\nReturns\n-------\ndict[str, list[CallgraphEdge]]\n    A dictionary mapping callgraph node identifiers to lists of CallgraphEdge objects representing the outgoing edges from\n    each node.'
     compute_project_percentiles(project_record)
     analyze_inheritance_project(project_record)
     callgraph = build_callgraph(project_record)
@@ -186,15 +132,7 @@ def apply_project_passes(project_record: ProjectRecord, *, exception_analysis_de
 
 
 def _build_argument_parser() -> argparse.ArgumentParser:
-    """Build the CLI argument parser.
-
-    Returns
-    -------
-    argparse.ArgumentParser
-        Constructs and returns an argparse.ArgumentParser instance configured for the CLI, including a root path positional
-        argument and options for full reanalysis and verbose logging.
-
-    """
+    'Build the CLI argument parser.\n\nReturns\n-------\nargparse.ArgumentParser\n    Constructs and returns an argparse.ArgumentParser instance configured for the CLI, including a root path positional\n    argument and options for full reanalysis and verbose logging.'
     parser = argparse.ArgumentParser(
         description="Static analysis of a Python project for docmethis.",
     )
@@ -220,7 +158,7 @@ def _build_argument_parser() -> argparse.ArgumentParser:
 
 
 def main() -> None:
-    """CLI entry point."""
+    'CLI entry point.'
     parser = _build_argument_parser()
     args = parser.parse_args()
 

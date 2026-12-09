@@ -1,12 +1,6 @@
 # Copyright (c) 2026 DocMeThis SAS. All rights reserved.
 
-"""Isolated test runner for iteration 1.9.
-
-Run the analyzed project's test suite in a separate subprocess with coverage
-capture (coverage.py). Never modify the caller process state.
-
-Supported frameworks: pytest (preferred), unittest.
-"""
+"Isolated test runner for iteration 1.9.\n\nRun the analyzed project's test suite in a separate subprocess with coverage\ncapture (coverage.py). Never modify the caller process state.\n\nSupported frameworks: pytest (preferred), unittest."
 
 from __future__ import annotations
 
@@ -31,28 +25,7 @@ logger = logging.getLogger(__name__)
 
 @dataclass
 class ExecutionResult:
-    """Result of a test execution with coverage.
-
-    Parameters
-    ----------
-    success:
-        True when all tests passed (return code 0). Never set it to True without
-        actually running the suite: this is the only field that attests to test
-        results. The explicit exception is ``framework == "none"``, when no tests exist.
-    framework :
-        "pytest" | "unittest" - detected framework, or "none" when no tests ran.
-    returncode :
-        Subprocess return code (0 = success, 1 = failure, 2+ = error).
-    stdout :
-        Captured standard output.
-    stderr :
-        Captured standard error.
-    coverage_json :
-        coverage.py JSON report content (None when unavailable).
-    failing_tests:
-        Identifiers of failed tests (pytest node ids or unittest names).
-
-    """
+    'Result of a test execution with coverage.\n\nParameters\n----------\nsuccess:\n    True when all tests passed (return code 0). Never set it to True without\n    actually running the suite: this is the only field that attests to test\n    results. The explicit exception is ``framework == "none"``, when no tests exist.\nframework :\n    "pytest" | "unittest" - detected framework, or "none" when no tests ran.\nreturncode :\n    Subprocess return code (0 = success, 1 = failure, 2+ = error).\nstdout :\n    Captured standard output.\nstderr :\n    Captured standard error.\ncoverage_json :\n    coverage.py JSON report content (None when unavailable).\nfailing_tests:\n    Identifiers of failed tests (pytest node ids or unittest names).'
 
     success: bool
     framework: str
@@ -72,11 +45,7 @@ class ExecutionResult:
 
 
 def _detect_framework(root: Path) -> str:
-    """Return "pytest" or "unittest" from configuration files or test imports.
-
-    Priority: config files (pytest.ini, pyproject.toml, setup.cfg), then import
-    scanning in test files. Raise ValueError when the framework cannot be determined.
-    """
+    'Return "pytest" or "unittest" from configuration files or test imports.\n\nPriority: config files (pytest.ini, pyproject.toml, setup.cfg), then import\nscanning in test files. Raise ValueError when the framework cannot be determined.'
     if (root / "pytest.ini").exists():
         return "pytest"
 
@@ -111,12 +80,7 @@ def _detect_framework(root: Path) -> str:
 
 
 def _pytest_command(root: Path, coverage_file: Path | None) -> list[str]:
-    """Build the pytest command with call-collection plugin and coverage when available.
-
-    When ``coverage_file`` is ``None``, remove ``--cov`` options from pytest-cov,
-    which pytest would reject when not installed. The suite still runs because
-    call collection and failed-test detection do not depend on it.
-    """
+    'Build the pytest command with call-collection plugin and coverage when available.\n\nWhen ``coverage_file`` is ``None``, remove ``--cov`` options from pytest-cov,\nwhich pytest would reject when not installed. The suite still runs because\ncall collection and failed-test detection do not depend on it.'
     cmd = [
         sys.executable,
         "-m",
@@ -138,12 +102,7 @@ def _pytest_command(root: Path, coverage_file: Path | None) -> list[str]:
 
 
 def _unittest_command(root: Path, *, with_coverage: bool) -> list[str]:
-    """Build the unittest discover command, using ``coverage run`` when available.
-
-    When ``with_coverage`` is False, fall back to unittest alone. Without
-    coverage.py, ``python -m coverage run`` would fail and the suite would not
-    run at all. Lose coverage, not the suite, matching ``_pytest_command`` without pytest-cov.
-    """
+    'Build the unittest discover command, using ``coverage run`` when available.\n\nWhen ``with_coverage`` is False, fall back to unittest alone. Without\ncoverage.py, ``python -m coverage run`` would fail and the suite would not\nrun at all. Lose coverage, not the suite, matching ``_pytest_command`` without pytest-cov.'
     discover = [sys.executable, "-m", "unittest", "discover", "-s", str(root)]
     if not with_coverage:
         return discover
@@ -152,11 +111,7 @@ def _unittest_command(root: Path, *, with_coverage: bool) -> list[str]:
 
 
 def _coverage_json_command(coverage_file: Path) -> list[str]:
-    """Build the command converting ``coverage run`` data to a JSON report.
-
-    ``coverage run`` writes only a binary data file. Without this second pass,
-    no JSON exists and unittest coverage would always be lost.
-    """
+    'Build the command converting ``coverage run`` data to a JSON report.\n\n``coverage run`` writes only a binary data file. Without this second pass,\nno JSON exists and unittest coverage would always be lost.'
     return [sys.executable, "-m", "coverage", "json", "-o", str(coverage_file)]
 
 
@@ -166,7 +121,7 @@ def _coverage_json_command(coverage_file: Path) -> list[str]:
 
 
 def _extract_failing_tests_pytest(stdout: str) -> list[str]:
-    """Extract failed-test node ids from pytest output."""
+    'Extract failed-test node ids from pytest output.'
     failing: list[str] = []
     for source_line in stdout.splitlines():
         stripped = source_line.strip()
@@ -178,7 +133,7 @@ def _extract_failing_tests_pytest(stdout: str) -> list[str]:
 
 
 def _extract_failing_tests_unittest(stdout: str, stderr: str) -> list[str]:
-    """Extract failed-test names from unittest output."""
+    'Extract failed-test names from unittest output.'
     failing: list[str] = []
     for source_line in (stdout + "\n" + stderr).splitlines():
         stripped = source_line.strip()
@@ -196,13 +151,7 @@ def _extract_failing_tests_unittest(stdout: str, stderr: str) -> list[str]:
 
 
 def _absolutize_paths(coverage_json: dict, root: Path) -> dict:
-    """Re-anchor relative ``files`` keys to ``root``.
-
-    coverage.py makes paths relative to the producing process cwd, here the
-    analyzed project root. The caller has a different cwd; without re-anchoring,
-    ``coverage_mapper`` would find no files and silently lose coverage. Existing
-    absolute keys are left unchanged.
-    """
+    'Re-anchor relative ``files`` keys to ``root``.\n\ncoverage.py makes paths relative to the producing process cwd, here the\nanalyzed project root. The caller has a different cwd; without re-anchoring,\n``coverage_mapper`` would find no files and silently lose coverage. Existing\nabsolute keys are left unchanged.'
     files = coverage_json.get("files")
     if not isinstance(files, dict):
         return coverage_json
@@ -217,7 +166,7 @@ def _absolutize_paths(coverage_json: dict, root: Path) -> dict:
 
 
 def _read_coverage_json(source_path: Path, root: Path) -> dict | None:
-    """Read the coverage JSON at an explicit path and absolutize file paths."""
+    'Read the coverage JSON at an explicit path and absolutize file paths.'
     if not source_path.exists():
         return None
     try:
@@ -234,7 +183,7 @@ def _read_coverage_json(source_path: Path, root: Path) -> dict | None:
 
 
 def _read_calls_json(source_path: Path) -> list[dict]:
-    """Read the appels.json file produced by the call_collector plugin."""
+    'Read the appels.json file produced by the call_collector plugin.'
     if not source_path.exists():
         return []
     try:
@@ -256,11 +205,7 @@ def _generate_unittest_coverage_json(
     env: dict[str, str],
     timeout: int,
 ) -> str | None:
-    """Convert ``coverage run`` data to JSON and return a diagnostic on failure.
-
-    Return None when the report was produced. ``COVERAGE_FILE`` in ``env`` locates
-    the data file used for test execution.
-    """
+    'Convert ``coverage run`` data to JSON and return a diagnostic on failure.\n\nReturn None when the report was produced. ``COVERAGE_FILE`` in ``env`` locates\nthe data file used for test execution.'
     try:
         proc = subprocess.run(  # noqa: PLW1510, S603
             _coverage_json_command(coverage_file),
@@ -294,26 +239,7 @@ def execute_tests(
     root: Path,
     timeout_per_test: int = 30,
 ) -> ExecutionResult:
-    """Run the project test suite in an isolated subprocess with coverage.
-
-    The caller process is never polluted: internal project exceptions remain in
-    the subprocess. Return a failed ExecutionResult when the subprocess cannot
-    start (for example, pytest is absent) or exceeds the global timeout.
-
-    Parameters
-    ----------
-    root:
-        Project root to test.
-    timeout_per_test:
-        Global timeout in seconds (default: 30 s), used for the complete
-        subprocess rather than each individual test.
-
-    Returns
-    -------
-    ExecutionResult
-        Complete result with coverage JSON when available.
-
-    """
+    'Run the project test suite in an isolated subprocess with coverage.\n\nThe caller process is never polluted: internal project exceptions remain in\nthe subprocess. Return a failed ExecutionResult when the subprocess cannot\nstart (for example, pytest is absent) or exceeds the global timeout.\n\nParameters\n----------\nroot:\n    Project root to test.\ntimeout_per_test:\n    Global timeout in seconds (default: 30 s), used for the complete\n    subprocess rather than each individual test.\n\nReturns\n-------\nExecutionResult\n    Complete result with coverage JSON when available.'
     root = root.resolve()
     try:
         framework = _detect_framework(root)

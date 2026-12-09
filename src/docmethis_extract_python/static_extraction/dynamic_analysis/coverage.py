@@ -1,11 +1,6 @@
 # Copyright (c) 2026 DocMeThis SAS. All rights reserved.
 
-"""Map coverage.py data to FunctionRecord (iteration 1.9).
-
-Parse the JSON report produced by coverage.py and enrich FunctionRecords with
-TestCoverage dynamic fields: covered_lines, uncovered_lines, ratio,
-has_any_test, and has_failing_test.
-"""
+'Map coverage.py data to FunctionRecord (iteration 1.9).\n\nParse the JSON report produced by coverage.py and enrich FunctionRecords with\nTestCoverage dynamic fields: covered_lines, uncovered_lines, ratio,\nhas_any_test, and has_failing_test.'
 
 from __future__ import annotations
 
@@ -36,31 +31,7 @@ logger = logging.getLogger(__name__)
 
 
 def _lines_by_file(coverage_json: dict) -> dict[Path, tuple[set[int], set[int]]]:
-    """Extract the {absolute_path: (covered_lines, uncovered_lines)} mapping.
-
-    The coverage.py JSON has this structure: {
-      "files": {
-        "/abs/path/to/file.py": {
-          "executed_lines": [1, 2, 5, ...],
-          "missing_lines": [3, 4, 6, ...],
-          ...
-        }
-      }
-    }
-
-    Parameters
-    ----------
-    coverage_json : dict
-        Coverage data in the JSON format emitted by coverage.py, with a top-level 'files' key whose values map each absolute file
-        path to a record containing 'executed_lines' and 'missing_lines' lists.
-
-    Returns
-    -------
-    dict[Path, tuple[set[int], set[int]]]
-        Extract the mapping from absolute file paths to a tuple containing the set of covered lines and the set of uncovered lines
-        from a coverage.py JSON report.
-
-    """
+    'Extract the {absolute_path: (covered_lines, uncovered_lines)} mapping.\n\nThe coverage.py JSON has this structure: {\n  "files": {\n    "/abs/path/to/file.py": {\n      "executed_lines": [1, 2, 5, ...],\n      "missing_lines": [3, 4, 6, ...],\n      ...\n    }\n  }\n}\n\nParameters\n----------\n\ncoverage_json : dict\n    Coverage data in the JSON format emitted by coverage.py, with a top-level \'files\' key whose values map each absolute file\n    path to a record containing \'executed_lines\' and \'missing_lines\' lists.\n\nReturns\n-------\ndict[Path, tuple[set[int], set[int]]]\n    Extract the mapping from absolute file paths to a tuple containing the set of covered lines and the set of uncovered lines\n    from a coverage.py JSON report.'
     outcome: dict[Path, tuple[set[int], set[int]]] = {}
     files = coverage_json.get("files", {})
     for path_str, data in files.items():
@@ -82,29 +53,7 @@ def _compute_function_ratio(
     executes: set[int],
     missing_items: set[int],
 ) -> tuple[list[int], list[int], float]:
-    """Return (covered_lines, uncovered_lines, ratio) for a FunctionRecord range.
-
-    Consider only lines in [line_start, line_end].
-
-    Parameters
-    ----------
-    fn : FunctionRecord
-        Function record whose line_start and line_end define the line range used to compute coverage; only lines within this range
-        are considered.
-    executes : set[int]
-        Set of integer line numbers that were executed during dynamic analysis, used to determine which lines within the
-        function's range are covered.
-    missing_items : set[int]
-        Set of line numbers that were not executed during coverage analysis, used to identify uncovered lines within the
-        function's range.
-
-    Returns
-    -------
-    tuple[list[int], list[int], float]
-        A tuple containing the sorted covered line numbers, the sorted uncovered line numbers, and the coverage ratio as covered
-        lines divided by total executable lines, or 0.0 when there are no executable lines.
-
-    """
+    "Return (covered_lines, uncovered_lines, ratio) for a FunctionRecord range.\n\nConsider only lines in [line_start, line_end].\n\nParameters\n----------\n\nfn : FunctionRecord\n    Function record whose line_start and line_end define the line range used to compute coverage; only lines within this range\n    are considered.\n\nexecutes : set[int]\n    Set of integer line numbers that were executed during dynamic analysis, used to determine which lines within the\n    function's range are covered.\n\nReturns\n-------\ntuple[list[int], list[int], float]\n    A tuple containing the sorted covered line numbers, the sorted uncovered line numbers, and the coverage ratio as covered\n    lines divided by total executable lines, or 0.0 when there are no executable lines."
     line_range = set(range(fn.line_start, fn.line_end + 1))
     fn_executes = sorted(line_range & executes)
     fn_missing = sorted(line_range & missing_items)
@@ -124,21 +73,7 @@ def _enrich_function(
     missing_items: set[int],
     failing_tests: list[str],
 ) -> None:
-    """Populate fn.test_coverage dynamic fields from coverage data.
-
-    Parameters
-    ----------
-    fn : FunctionRecord
-        The FunctionRecord instance to enrich with coverage data; its test_coverage attributes are updated in place.
-    executes : set[int]
-        Set of line numbers executed during test runs, used to determine covered lines for the function.
-    missing_items : set[int]
-        Set of line numbers that were not executed by any test, used to determine uncovered lines and the coverage ratio.
-    failing_tests : list[str]
-        A list of test identifiers for tests that are currently failing; used to determine whether this function is affected by a
-        failing test via a name-based heuristic.
-
-    """
+    'Populate fn.test_coverage dynamic fields from coverage data.\n\nParameters\n----------\n\nfn : FunctionRecord\n    The FunctionRecord instance to enrich with coverage data; its test_coverage attributes are updated in place.\n\nmissing_items : set[int]\n    Set of line numbers that were not executed by any test, used to determine uncovered lines and the coverage ratio.\n\nfailing_tests : list[str]\n    A list of test identifiers for tests that are currently failing; used to determine whether this function is affected by a\n    failing test via a name-based heuristic.'
     covered, uncovered, ratio = _compute_function_ratio(fn, executes, missing_items)
 
     has_any_test = len(covered) > 0
@@ -166,25 +101,7 @@ def _function_affected_by_failure(
     fn: FunctionRecord,
     failing_tests: list[str],
 ) -> bool:
-    """Return True when a failing test may concern this function.
-
-    Criterion: the failing test node id contains the function's simple name or
-    the source module's file name.
-
-    Parameters
-    ----------
-    fn : FunctionRecord
-        The function record whose simple name or source module file name is matched against failing test node IDs.
-    failing_tests : list[str]
-        List of test node identifiers for tests that are currently failing, used to determine whether the function is related to
-        any of those failures.
-
-    Returns
-    -------
-    bool
-        True if any failing test node id contains the function's simple name or the source module's file name; False otherwise.
-
-    """
+    "Return True when a failing test may concern this function.\n\nCriterion: the failing test node id contains the function's simple name or\nthe source module's file name.\n\nParameters\n----------\n\nfn : FunctionRecord\n    The function record whose simple name or source module file name is matched against failing test node IDs.\n\nfailing_tests : list[str]\n    List of test node identifiers for tests that are currently failing, used to determine whether the function is related to\n    any of those failures.\n\nReturns\n-------\nbool\n    True if any failing test node id contains the function's simple name or the source module's file name; False otherwise."
     if not failing_tests:
         return False
 
@@ -202,23 +119,7 @@ def map_coverage(
     outcome: ExecutionResult,
     modules: list[ModuleRecord],
 ) -> None:
-    """Enrich FunctionRecords with dynamic coverage data.
-
-    Use the coverage.py JSON report in ``outcome.coverage_json`` to populate
-    ``TestCoverage`` dynamic fields (covered_lines, uncovered_lines, ratio,
-    has_any_test, has_failing_test) on each production-module FunctionRecord.
-
-    Return without modifying FunctionRecords when the JSON report is absent
-    (tests not run or coverage disabled).
-
-    Parameters
-    ----------
-    outcome : ExecutionResult
-        Test execution result (from execute_tests()).
-    modules : list[ModuleRecord]
-        Complete list of project modules.
-
-    """
+    'Enrich FunctionRecords with dynamic coverage data.\n\nUse the coverage.py JSON report in ``outcome.coverage_json`` to populate\n``TestCoverage`` dynamic fields (covered_lines, uncovered_lines, ratio,\nhas_any_test, has_failing_test) on each production-module FunctionRecord.\n\nReturn without modifying FunctionRecords when the JSON report is absent\n(tests not run or coverage disabled).\n\nParameters\n----------\n\noutcome : ExecutionResult\n    Test execution result (from execute_tests()).\n\nmodules : list[ModuleRecord]\n    Complete list of project modules.'
     if outcome.coverage_json is None:
         diagnostic = outcome.coverage_diagnostic
         if diagnostic is not None and "timeout" in diagnostic:
@@ -253,20 +154,7 @@ def map_coverage(
 
 
 def link_call_functions(raw_calls: list[dict], modules: list[ModuleRecord]) -> None:
-    """Enrich production FunctionRecords with dynamically collected TestCalls.
-
-    Map each raw entry (a dict from the plugin's JSON output) to its FunctionRecord
-    through qualified_name, then append it to TestCoverage.calls.
-    Mutate FunctionRecords in place.
-
-    Parameters
-    ----------
-    raw_calls : list[dict]
-        List of dicts from the appels.json file produced by call_collector.
-    modules : list[ModuleRecord]
-        Complete list of project modules (tests and production combined).
-
-    """
+    "Enrich production FunctionRecords with dynamically collected TestCalls.\n\nMap each raw entry (a dict from the plugin's JSON output) to its FunctionRecord\nthrough qualified_name, then append it to TestCoverage.calls.\nMutate FunctionRecords in place.\n\nParameters\n----------\n\nraw_calls : list[dict]\n    List of dicts from the appels.json file produced by call_collector.\n\nmodules : list[ModuleRecord]\n    Complete list of project modules (tests and production combined)."
     # Index qualified_name -> FunctionRecord (production only).
     modules_prod = [m for m in modules if not m.is_test and not m.is_stub]
     index = {fn.qualified_name: fn for fn in iter_functions(modules_prod)}

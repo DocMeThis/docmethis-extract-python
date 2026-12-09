@@ -1,19 +1,6 @@
 # Copyright (c) 2026 DocMeThis SAS. All rights reserved.
 
-"""Resolve missing types from stubs and local inference.
-
-Sources in descending priority (explicit annotations are handled upstream):
-
-1. Local stubs (``.pyi``) - ``confidence: explicit``, ``provenance: stub``
-2. Typeshed stubs (through ``typeshed-client``) - ``confidence: explicit``, ``provenance: stub``
-3. Simple local inference - ``confidence: inferred_low``, ``provenance: local_inference``
-
-A resolved type is never replaced.
-
-Iteration 8 (F16 phase 2) - exception propagation through the callgraph:
-``propagate_exceptions_via_callgraph`` walks the configured number of call edges and
-adds uncaught exceptions from local target_qnames to ``FunctionRecord.exceptions``.
-"""
+'Resolve missing types from stubs and local inference.\n\nSources in descending priority (explicit annotations are handled upstream):\n\n1. Local stubs (``.pyi``) - ``confidence: explicit``, ``provenance: stub``\n2. Typeshed stubs (through ``typeshed-client``) - ``confidence: explicit``, ``provenance: stub``\n3. Simple local inference - ``confidence: inferred_low``, ``provenance: local_inference``\n\nA resolved type is never replaced.\n\nIteration 8 (F16 phase 2) - exception propagation through the callgraph:\n``propagate_exceptions_via_callgraph`` walks the configured number of call edges and\nadds uncaught exceptions from local target_qnames to ``FunctionRecord.exceptions``.'
 
 from __future__ import annotations
 
@@ -68,14 +55,10 @@ _UNINITIALIZED_CONTEXT: object = object()
 
 
 class CacheStubs:
-    """Cache parsed and indexed stubs on an AST visitor (not global).
-
-    Avoid reparsing and traversing each stub for every visited function.
-    Use one instance per ``extract_module_record`` call.
-    """
+    'Cache parsed and indexed stubs on an AST visitor (not global).\n\nAvoid reparsing and traversing each stub for every visited function.\nUse one instance per ``extract_module_record`` call.'
 
     def __init__(self) -> None:
-        """Initialize the empty cache."""
+        'Initialize the empty cache.'
         # None = missing or unreadable stub; dict = built index.
         self._local: dict[Path, _IndexStub | None] = {}
         # None = missing module in typeshed or error; dict = built index.
@@ -84,38 +67,13 @@ class CacheStubs:
         self._typeshed_context: object = _UNINITIALIZED_CONTEXT
 
     def get_local_index(self, stub_path: Path) -> _IndexStub | None:
-        """Return the local stub (.pyi) index, parsing it when needed.
-
-        Parameters
-        ----------
-        stub_path : Path
-            Path to the local stub (.pyi) file whose index should be returned, parsing it if not already cached.
-
-        Returns
-        -------
-        _IndexStub | None
-            The parsed local stub index for the given path, or None if the stub could not be loaded.
-
-        """
+        'Return the local stub (.pyi) index, parsing it when needed.\n\nParameters\n----------\n\nstub_path : Path\n    Path to the local stub (.pyi) file whose index should be returned, parsing it if not already cached.'
         if stub_path not in self._local:
             self._local[stub_path] = _load_local_index(stub_path)
         return self._local[stub_path]
 
     def get_typeshed_index(self, module_name: str) -> _IndexStub | None:
-        """Return the typeshed stub index, parsing it when needed.
-
-        Parameters
-        ----------
-        module_name : str
-            The name of the module for which to retrieve the typeshed stub index.
-
-        Returns
-        -------
-        _IndexStub | None
-            Returns the cached typeshed stub index for the specified module, loading and parsing it if not already cached; returns
-            None when no index is available.
-
-        """
+        'Return the typeshed stub index, parsing it when needed.\n\nParameters\n----------'
         if module_name not in self._typeshed:
             if self._typeshed_context is _UNINITIALIZED_CONTEXT:
                 self._typeshed_context = _initialize_typeshed_context()
@@ -124,40 +82,14 @@ class CacheStubs:
 
 
 def _build_stub_index(tree: ast.Module) -> _IndexStub:
-    """Build a qualified-name -> node index from a stub tree.
-
-    Parameters
-    ----------
-    tree : ast.Module
-        The AST module representing the stub tree to build the index from.
-
-    Returns
-    -------
-    _IndexStub
-        The built index mapping qualified names to AST nodes from the stub tree.
-
-    """
+    'Build a qualified-name -> node index from a stub tree.\n\nParameters\n----------\n\ntree : ast.Module\n    The AST module representing the stub tree to build the index from.'
     index: _IndexStub = {}
     _index_stub_body(tree.body, [], index)
     return index
 
 
 def _index_stub_body(statements: list[ast.stmt], prefix: list[str], index: _IndexStub) -> None:
-    """Recursively index functions and classes in a stub body.
-
-    Parameters
-    ----------
-    statements : list[ast.stmt]
-        A list of AST statements from a stub body to recursively index for function and class definitions.
-    prefix : list[str]
-        A list of names representing the nesting path of enclosing classes or modules that leads to the current stub body. Each
-        element is a segment of the fully qualified name prefix, and it is used to construct the mapping key for indexed functions
-        and classes.
-    index : _IndexStub
-        The mutable index object that maps dotted names to lists of AST nodes; it is updated in place as functions and classes are
-        encountered.
-
-    """
+    'Recursively index functions and classes in a stub body.\n\nParameters\n----------\n\nstatements : list[ast.stmt]\n    A list of AST statements from a stub body to recursively index for function and class definitions.\n\nprefix : list[str]\n    A list of names representing the nesting path of enclosing classes or modules that leads to the current stub body. Each\n    element is a segment of the fully qualified name prefix, and it is used to construct the mapping key for indexed functions\n    and classes.\n\nindex : _IndexStub\n    The mutable index object that maps dotted names to lists of AST nodes; it is updated in place as functions and classes are\n    encountered.'
     for statement in statements:
         if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef)):
             mapping_key = ".".join([*prefix, statement.name])
@@ -180,34 +112,7 @@ def enrich_resolved_types(  # noqa: PLR0913, PLR0917
     parent_classes: list[str] | None = None,
     cache: CacheStubs | None = None,
 ) -> ResolvedTypes | None:
-    """Enrich types from stubs and then local inference.
-
-    Return ``base_types`` when no additional source provides types. Never replace an already resolved type.
-
-    Parameters
-    ----------
-    base_types : ResolvedTypes | None
-        The initial resolved types to be enriched, or None if no types have been resolved yet.
-    node : ast.FunctionDef | ast.AsyncFunctionDef
-        The AST node representing the function or async function definition whose resolved types are being enriched.
-    python_path : Path
-        Filesystem path to the Python source file or package being processed.
-    module_name : str
-        Name of the module being processed, used to look up typeshed stubs during type enrichment.
-    parent_classes : list[str] | None = None
-        An optional list of names of the classes that contain the function, providing context for type resolution. Defaults to
-        None.
-    cache : CacheStubs | None = None
-        An optional cache used during stub and typeshed type enrichment to store or retrieve resolved type information; defaults
-        to None.
-
-    Returns
-    -------
-    ResolvedTypes | None
-        Returns the enriched resolved types, or None if no types are available. If no additional source provides types, returns
-        base_types unchanged; already resolved types are never replaced.
-
-    """
+    'Enrich types from stubs and then local inference.\n\nReturn ``base_types`` when no additional source provides types. Never replace an already resolved type.\n\nParameters\n----------\n\nbase_types : ResolvedTypes | None\n    The initial resolved types to be enriched, or None if no types have been resolved yet.\n\nnode : ast.FunctionDef | ast.AsyncFunctionDef\n    The AST node representing the function or async function definition whose resolved types are being enriched.\n\npython_path : Path\n    Filesystem path to the Python source file or package being processed.\n\nmodule_name : str\n    Name of the module being processed, used to look up typeshed stubs during type enrichment.\n\nparent_classes : list[str] | None = None\n    An optional list of names of the classes that contain the function, providing context for type resolution. Defaults to\n    None.\n\ncache : CacheStubs | None = None\n    An optional cache used during stub and typeshed type enrichment to store or retrieve resolved type information; defaults\n    to None.'
     enclosing_classes = parent_classes or []
     types = _enrich_from_local_stub(base_types, node, python_path, enclosing_classes, cache)
     types = _enrich_from_typeshed(types, node, module_name, enclosing_classes, cache)
@@ -226,30 +131,7 @@ def _enrich_from_local_stub(
     parent_classes: list[str],
     cache: CacheStubs | None,
 ) -> ResolvedTypes | None:
-    """Complete types from a local stub (.pyi) when present.
-
-    Parameters
-    ----------
-    existing_types : ResolvedTypes | None
-        The existing resolved types to be enriched with information from a local stub, or None if no types have been resolved yet.
-    node : ast.FunctionDef | ast.AsyncFunctionDef
-        AST node representing the function or async function definition whose types are being enriched from the local stub.
-    python_path : Path
-        Path to the Python file for which a local stub (.pyi) should be looked up.
-    parent_classes : list[str]
-        A list of class names representing the nesting path from the module level to the function being processed, used to
-        construct the stub lookup key.
-    cache : CacheStubs | None
-        Optional cache of stub files used to look up the local stub index for the given Python path.
-
-    Returns
-    -------
-    ResolvedTypes | None
-        Enriches the given resolved types by looking up a local stub (.pyi) file for the target function and merging any matching
-        stub candidates into the existing types. Returns the merged resolved types when a stub match is found, otherwise returns
-        the existing types unchanged.
-
-    """
+    'Complete types from a local stub (.pyi) when present.\n\nParameters\n----------\n\nexisting_types : ResolvedTypes | None\n    The existing resolved types to be enriched with information from a local stub, or None if no types have been resolved yet.\n\nnode : ast.FunctionDef | ast.AsyncFunctionDef\n    AST node representing the function or async function definition whose types are being enriched from the local stub.\n\ncache : CacheStubs | None\n    Optional cache of stub files used to look up the local stub index for the given Python path.'
     stub_path = python_path.with_suffix(".pyi")
     index = cache.get_local_index(stub_path) if cache is not None else _load_local_index(stub_path)
     if index is None:
@@ -264,19 +146,7 @@ def _enrich_from_local_stub(
 
 
 def _load_local_index(stub_path: Path) -> _IndexStub | None:
-    """Load and index a local stub without caching.
-
-    Parameters
-    ----------
-    stub_path : Path
-        Path to the local stub file that should be loaded and indexed.
-
-    Returns
-    -------
-    _IndexStub | None
-        An _IndexStub representing the indexed stub, or None if the stub file does not exist or cannot be parsed.
-
-    """
+    'Load and index a local stub without caching.\n\nParameters\n----------\n\nstub_path : Path\n    Path to the local stub file that should be loaded and indexed.'
     if not stub_path.exists():
         return None
     tree = parse_file(stub_path)
@@ -289,25 +159,7 @@ def _merge_from_stub(
     existing_types: ResolvedTypes | None,
     stub_node: ast.FunctionDef | ast.AsyncFunctionDef,
 ) -> ResolvedTypes | None:
-    """Build or enrich ResolvedTypes from a stub node.
-
-    Parameters
-    ----------
-    existing_types : ResolvedTypes | None
-        The ResolvedTypes object to enrich with type information extracted from the stub node, or None if no resolved types exist
-        yet.
-    stub_node : ast.FunctionDef | ast.AsyncFunctionDef
-        The stub function definition node from which parameter and return type information is extracted and merged into the
-        existing resolved types.
-
-    Returns
-    -------
-    ResolvedTypes | None
-        Build or enrich ResolvedTypes by merging type information from a stub function or async function definition into existing
-        resolved types. Returns a new ResolvedTypes instance when the stub adds any parameter or return type annotations,
-        otherwise returns the existing_types object unchanged.
-
-    """
+    'Build or enrich ResolvedTypes from a stub node.\n\nParameters\n----------\n\nstub_node : ast.FunctionDef | ast.AsyncFunctionDef\n    The stub function definition node from which parameter and return type information is extracted and merged into the\n    existing resolved types.'
     parameters: dict[str, TypeInfo] = dict(existing_types.parameters) if existing_types else {}
     return_: TypeInfo | None = existing_types.return_type if existing_types else None
 
@@ -352,26 +204,7 @@ def _merge_stub_candidates(
     existing_types: ResolvedTypes | None,
     candidates: list[ast.FunctionDef | ast.AsyncFunctionDef],
 ) -> ResolvedTypes | None:
-    """Return the merge with the first candidate that actually enriches types.
-
-    With overloads, iterate until the first real contribution. If none contributes (all types are already resolved), return
-    ``existing_types`` unchanged.
-
-    Parameters
-    ----------
-    existing_types : ResolvedTypes | None
-        The already resolved types to be enriched by merging with a stub candidate, or None if no types have been resolved yet.
-    candidates : list[ast.FunctionDef | ast.AsyncFunctionDef]
-        A sequence of stub function or async function definitions to consider for merging, in priority order; the first candidate
-        that meaningfully contributes to the resolved types is used.
-
-    Returns
-    -------
-    ResolvedTypes | None
-        The first merged result that differs from existing_types, or existing_types itself when no candidate adds type
-        information.
-
-    """
+    'Return the merge with the first candidate that actually enriches types.\n\nWith overloads, iterate until the first real contribution. If none contributes (all types are already resolved), return\n``existing_types`` unchanged.\n\nParameters\n----------'
     for candidate in candidates:
         outcome = _merge_from_stub(existing_types, candidate)
         if outcome is not existing_types:
@@ -391,30 +224,7 @@ def _enrich_from_typeshed(
     parent_classes: list[str],
     cache: CacheStubs | None,
 ) -> ResolvedTypes | None:
-    """Complete types from typeshed through typeshed-client when available.
-
-    Parameters
-    ----------
-    existing_types : ResolvedTypes | None
-        The currently resolved type information for the function, if any; used as the base result and returned unchanged when
-        typeshed data is unavailable or no matching candidates are found.
-    node : ast.FunctionDef | ast.AsyncFunctionDef
-        The function or async function definition whose types are to be enriched from typeshed.
-    module_name : str
-        Name of the module whose typeshed index should be consulted for type enrichment.
-    parent_classes : list[str]
-        Names of the parent classes in which the function is nested, used to construct the mapping key for the typeshed index.
-    cache : CacheStubs | None
-        Optional cache of typeshed stubs used to avoid reinitializing the typeshed context. When provided, the function retrieves
-        the typeshed index from this cache; otherwise, it initializes a fresh typeshed context.
-
-    Returns
-    -------
-    ResolvedTypes | None
-        The enriched resolved types after merging available typeshed stub candidates into the existing types, or the original
-        existing_types unchanged when no typeshed index or matching candidates are available.
-
-    """
+    'Complete types from typeshed through typeshed-client when available.\n\nParameters\n----------\n\nexisting_types : ResolvedTypes | None\n    The currently resolved type information for the function, if any; used as the base result and returned unchanged when\n    typeshed data is unavailable or no matching candidates are found.\n\nnode : ast.FunctionDef | ast.AsyncFunctionDef\n    The function or async function definition whose types are to be enriched from typeshed.\n\nmodule_name : str\n    Name of the module whose typeshed index should be consulted for type enrichment.\n\nReturns\n-------\nResolvedTypes | None\n    The enriched resolved types after merging available typeshed stub candidates into the existing types, or the original\n    existing_types unchanged when no typeshed index or matching candidates are available.'
     if cache is not None:
         index = cache.get_typeshed_index(module_name)
     else:
@@ -433,14 +243,7 @@ def _enrich_from_typeshed(
 
 
 def _initialize_typeshed_context() -> object:
-    """Initialize the typeshed search context, or return None when unavailable.
-
-    Returns
-    -------
-    object
-        The initialized typeshed search context, or None if the typeshed_client library is unavailable or initialization fails.
-
-    """
+    'Initialize the typeshed search context, or return None when unavailable.'
     try:
         import typeshed_client  # type: ignore # noqa: PGH003, PLC0415
 
@@ -454,22 +257,7 @@ def _initialize_typeshed_context() -> object:
 
 
 def _load_typeshed_index(module_name: str, context: object) -> _IndexStub | None:
-    """Load and index a typeshed stub without caching.
-
-    Parameters
-    ----------
-    module_name : str
-        Name of the module whose typeshed stub should be loaded and indexed.
-    context : object
-        An object used as the search context when locating the typeshed stub file for the given module. It is passed directly to
-        typeshed_client.get_stub_file. If None, the function returns None without attempting to load a stub.
-
-    Returns
-    -------
-    _IndexStub | None
-        Returns an _IndexStub representing the indexed typeshed stub, or None if the stub could not be loaded, parsed, or indexed.
-
-    """
+    'Load and index a typeshed stub without caching.\n\nParameters\n----------\n\nmodule_name : str\n    Name of the module whose typeshed stub should be loaded and indexed.\n\ncontext : object\n    An object used as the search context when locating the typeshed stub file for the given module. It is passed directly to\n    typeshed_client.get_stub_file. If None, the function returns None without attempting to load a stub.\n\nReturns\n-------\n_IndexStub | None\n    Returns an _IndexStub representing the indexed typeshed stub, or None if the stub could not be loaded, parsed, or indexed.'
     if context is None:
         return None
     try:
@@ -498,21 +286,7 @@ def _analyze_body(
     node: ast.FunctionDef | ast.AsyncFunctionDef,
     targets: set[str],
 ) -> _BodyInferrer:
-    """Run the inferrer over the function body (excluding the docstring).
-
-    Parameters
-    ----------
-    node : ast.FunctionDef | ast.AsyncFunctionDef
-        AST node representing the function whose body is to be analyzed; must be a FunctionDef or AsyncFunctionDef.
-    targets : set[str]
-        Set of target names whose types are inferred while analyzing the function body.
-
-    Returns
-    -------
-    _BodyInferrer
-        An inferrer that has processed the function's body statements, excluding any leading docstring.
-
-    """
+    'Run the inferrer over the function body (excluding the docstring).\n\nParameters\n----------\n\nnode : ast.FunctionDef | ast.AsyncFunctionDef\n    AST node representing the function whose body is to be analyzed; must be a FunctionDef or AsyncFunctionDef.\n\ntargets : set[str]\n    Set of target names whose types are inferred while analyzing the function body.'
     body = node.body
     first_statement = body[0] if body else None
     if (
@@ -532,24 +306,7 @@ def _build_inference_result(
     parameter_inferences: dict[str, str],
     inferred_return: TypeInfo | None,
 ) -> ResolvedTypes | None:
-    """Return enriched ResolvedTypes, or existing_types when no types are added.
-
-    Parameters
-    ----------
-    existing_types : ResolvedTypes | None
-        The existing resolved type information to enrich, or None if no prior types are available.
-    parameter_inferences : dict[str, str]
-        Mapping of parameter names to their inferred type strings, used to enrich the resolved types.
-    inferred_return : TypeInfo | None
-        The inferred return type for the function being analyzed, or None if no return type was inferred.
-
-    Returns
-    -------
-    ResolvedTypes | None
-        The enriched ResolvedTypes containing the merged parameter inferences and inferred return type. If no parameter inferences
-        are provided and no return type is inferred, the original existing_types is returned unchanged (which may be None).
-
-    """
+    'Return enriched ResolvedTypes, or existing_types when no types are added.\n\nParameters\n----------\n\nexisting_types : ResolvedTypes | None\n    The existing resolved type information to enrich, or None if no prior types are available.\n\nparameter_inferences : dict[str, str]\n    Mapping of parameter names to their inferred type strings, used to enrich the resolved types.\n\ninferred_return : TypeInfo | None\n    The inferred return type for the function being analyzed, or None if no return type was inferred.\n\nReturns\n-------\nResolvedTypes | None\n    The enriched ResolvedTypes containing the merged parameter inferences and inferred return type. If no parameter inferences\n    are provided and no return type is inferred, the original existing_types is returned unchanged (which may be None).'
     if not parameter_inferences and inferred_return is None:
         return existing_types
     parameters: dict[str, TypeInfo] = dict(existing_types.parameters) if existing_types else {}
@@ -568,22 +325,7 @@ def _enrich_with_local_inference(
     existing_types: ResolvedTypes | None,
     node: ast.FunctionDef | ast.AsyncFunctionDef,
 ) -> ResolvedTypes | None:
-    """Complete types through local inference on the function body.
-
-    Parameters
-    ----------
-    existing_types : ResolvedTypes | None
-        Existing resolved type information to be enriched, or None if no prior resolution is available.
-    node : ast.FunctionDef | ast.AsyncFunctionDef
-        The AST node representing the function definition whose body is analyzed for local type inference.
-
-    Returns
-    -------
-    ResolvedTypes | None
-        Returns the enriched ResolvedTypes object with locally inferred parameter and return types merged into the existing type
-        information, or None when there are no existing types and no inferences to report.
-
-    """
+    'Complete types through local inference on the function body.\n\nParameters\n----------\n\nReturns\n-------\nResolvedTypes | None\n    Returns the enriched ResolvedTypes object with locally inferred parameter and return types merged into the existing type\n    information, or None when there are no existing types and no inferences to report.'
     all_parameters = [*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs]
     if node.args.vararg:
         all_parameters = [*all_parameters, node.args.vararg]
@@ -625,74 +367,25 @@ def _enrich_with_local_inference(
 
 
 class _BodyInferrer(ast.NodeVisitor):
-    """Analyze a function body to infer parameter and variable types.
-
-    Parameters
-    ----------
-    targets : set[str]
-        Set of parameter names for which type inference should be performed.
-
-    Attributes
-    ----------
-    local_types : dict[str, str]
-        Mapping of variable names to their inferred type strings.
-    inferences : dict[str, str]
-        Mapping of target parameter names to their inferred type strings.
-
-    """
+    'Analyze a function body to infer parameter and variable types.\n\nParameters\n----------'
 
     def __init__(self, targets: set[str]) -> None:
-        """Initialize the inferrer with target parameter names.
-
-        Parameters
-        ----------
-        targets : set[str]
-            Set of parameter names for which type inference should be performed.
-
-        """
+        'Initialize the inferrer with target parameter names.\n\nParameters\n----------\n\ntargets : set[str]\n    Set of parameter names for which type inference should be performed.'
         self._targets = targets
         self.inferences: dict[str, str] = {}
         self.local_types: dict[str, str] = {}
 
     def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
-        """Do not enter nested functions.
-
-        Parameters
-        ----------
-        node : ast.FunctionDef
-            The AST node representing a function definition to be visited; nested function definitions are not entered.
-
-        """
+        'Do not enter nested functions.\n\nParameters\n----------\n\nnode : ast.FunctionDef\n    The AST node representing a function definition to be visited; nested function definitions are not entered.'
 
     def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:
-        """Do not enter nested coroutines.
-
-        Parameters
-        ----------
-        node : ast.AsyncFunctionDef
-            The AST node representing the async function definition being visited.
-
-        """
+        'Do not enter nested coroutines.\n\nParameters\n----------\n\nnode : ast.AsyncFunctionDef\n    The AST node representing the async function definition being visited.'
 
     def visit_Lambda(self, node: ast.Lambda) -> None:
-        """Do not enter lambdas.
-
-        Parameters
-        ----------
-        node : ast.Lambda
-            The AST node of type ast.Lambda that is currently being visited; the visitor does not traverse into it.
-
-        """
+        'Do not enter lambdas.\n\nParameters\n----------\n\nnode : ast.Lambda\n    The AST node of type ast.Lambda that is currently being visited; the visitor does not traverse into it.'
 
     def visit_Assign(self, node: ast.Assign) -> None:
-        """Detect ``x = []`` / ``x = {}`` / ``x = ''`` and ``x[k] = v``.
-
-        Parameters
-        ----------
-        node : ast.Assign
-            The ast.Assign node representing the assignment statement to analyze.
-
-        """
+        "Detect ``x = []`` / ``x = {}`` / ``x = ''`` and ``x[k] = v``.\n\nParameters\n----------"
         if len(node.targets) != 1:
             self.generic_visit(node)
             return
@@ -713,14 +406,7 @@ class _BodyInferrer(ast.NodeVisitor):
         self.generic_visit(node)
 
     def visit_AugAssign(self, node: ast.AugAssign) -> None:
-        """Detect ``x += '...'`` -> ``x: str``.
-
-        Parameters
-        ----------
-        node : ast.AugAssign
-            The augmented assignment node to visit.
-
-        """
+        "Detect ``x += '...'`` -> ``x: str``.\n\nParameters\n----------\n\nnode : ast.AugAssign\n    The augmented assignment node to visit."
         if (
             isinstance(node.target, ast.Name)
             and node.target.id in self._targets
@@ -732,27 +418,13 @@ class _BodyInferrer(ast.NodeVisitor):
         self.generic_visit(node)
 
     def visit_For(self, node: ast.For) -> None:
-        """Detect ``for _ in x:`` -> ``x: Iterable``.
-
-        Parameters
-        ----------
-        node : ast.For
-            The AST node representing the for loop to visit.
-
-        """
+        'Detect ``for _ in x:`` -> ``x: Iterable``.\n\nParameters\n----------\n\nnode : ast.For\n    The AST node representing the for loop to visit.'
         if isinstance(node.iter, ast.Name) and node.iter.id in self._targets:
             self.inferences.setdefault(node.iter.id, "Iterable")
         self.generic_visit(node)
 
     def visit_Call(self, node: ast.Call) -> None:
-        """Detect ``isinstance(x, T)`` and characteristic method calls.
-
-        Parameters
-        ----------
-        node : ast.Call
-            The AST node representing the function call to visit.
-
-        """
+        'Detect ``isinstance(x, T)`` and characteristic method calls.\n\nParameters\n----------\n\nnode : ast.Call\n    The AST node representing the function call to visit.'
         # isinstance(x, T) -> x: T
         if (
             isinstance(node.func, ast.Name)
@@ -784,83 +456,31 @@ class _BodyInferrer(ast.NodeVisitor):
 
 
 class _ReturnCollector(ast.NodeVisitor):
-    """Collect direct Return nodes from a function without entering nested functions.
-
-    Attributes
-    ----------
-    returns : list[ast.Return]
-        The Return nodes collected from the visited function.
-
-    """
+    'Collect direct Return nodes from a function without entering nested functions.'
 
     def __init__(self) -> None:
-        """Initialize the collector."""
+        'Initialize the collector.'
         self.returns: list[ast.Return] = []
 
     def visit_Return(self, node: ast.Return) -> None:
-        """Record the Return node.
-
-        Parameters
-        ----------
-        node : ast.Return
-            The AST Return node to record.
-
-        """
+        'Record the Return node.\n\nParameters\n----------'
         self.returns.append(node)
 
     def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
-        """Do not enter nested functions.
-
-        Parameters
-        ----------
-        node : ast.FunctionDef
-            The AST node representing a function definition to visit.
-
-        """
+        'Do not enter nested functions.\n\nParameters\n----------\n\nnode : ast.FunctionDef\n    The AST node representing a function definition to visit.'
 
     def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:
-        """Do not enter nested coroutines.
-
-        Parameters
-        ----------
-        node : ast.AsyncFunctionDef
-            The abstract syntax tree node representing the async function definition to visit.
-
-        """
+        'Do not enter nested coroutines.\n\nParameters\n----------\n\nnode : ast.AsyncFunctionDef\n    The abstract syntax tree node representing the async function definition to visit.'
 
     def visit_Lambda(self, node: ast.Lambda) -> None:
-        """Do not enter lambdas.
-
-        Parameters
-        ----------
-        node : ast.Lambda
-            The ast.Lambda node that is being visited; the visitor does not descend into it.
-
-        """
+        'Do not enter lambdas.\n\nParameters\n----------\n\nnode : ast.Lambda\n    The ast.Lambda node that is being visited; the visitor does not descend into it.'
 
 
 def _infer_return_type(
     node: ast.FunctionDef | ast.AsyncFunctionDef,
     types_env: dict[str, str],
 ) -> str | None:
-    """Infer the return type from direct return statements.
-
-    Return ``None`` when it cannot be determined with confidence.
-
-    Parameters
-    ----------
-    node : ast.FunctionDef | ast.AsyncFunctionDef
-        AST node representing the function or async function whose return type is to be inferred.
-    types_env : dict[str, str]
-        Mapping of variable names to their type annotations, used to resolve the types of expressions appearing in return
-        statements.
-
-    Returns
-    -------
-    str | None
-        The inferred return type as a string, or None when it cannot be determined with confidence.
-
-    """
+    'Infer the return type from direct return statements.\n\nReturn ``None`` when it cannot be determined with confidence.\n\nParameters\n----------\n\nnode : ast.FunctionDef | ast.AsyncFunctionDef\n    AST node representing the function or async function whose return type is to be inferred.\n\ntypes_env : dict[str, str]\n    Mapping of variable names to their type annotations, used to resolve the types of expressions appearing in return\n    statements.\n\nReturns\n-------\nstr | None\n    The inferred return type as a string, or None when it cannot be determined with confidence.'
     collector = _ReturnCollector()
     for stmt in node.body:
         collector.visit(stmt)
@@ -889,22 +509,7 @@ def _infer_return_type(
 
 
 def _infer_expression_type(syntax_node: ast.expr, types_env: dict[str, str]) -> str | None:
-    """Infer an expression type from the type environment.
-
-    Parameters
-    ----------
-    syntax_node : ast.expr
-        AST expression node whose type is to be inferred from the type environment.
-    types_env : dict[str, str]
-        A dictionary mapping variable names to type strings, representing the type environment used to resolve the types of name
-        expressions.
-
-    Returns
-    -------
-    str | None
-        Returns the inferred type as a string, or None when the expression type cannot be determined.
-
-    """
+    'Infer an expression type from the type environment.\n\nParameters\n----------\n\nsyntax_node : ast.expr\n    AST expression node whose type is to be inferred from the type environment.'
     type_literal = _type_from_literal(syntax_node)
     if type_literal:
         return type_literal
@@ -927,19 +532,7 @@ def _infer_expression_type(syntax_node: ast.expr, types_env: dict[str, str]) -> 
 
 
 def _type_from_literal(syntax_node: ast.expr) -> str | None:
-    """Return the Python type of an AST literal, or ``None`` when unknown.
-
-    Parameters
-    ----------
-    syntax_node : ast.expr
-        The AST expression node whose literal type should be resolved.
-
-    Returns
-    -------
-    str | None
-        Return the Python type represented by an AST literal, or None when the type cannot be determined.
-
-    """
+    'Return the Python type of an AST literal, or ``None`` when unknown.\n\nParameters\n----------\n\nsyntax_node : ast.expr\n    The AST expression node whose literal type should be resolved.'
     type_node = _NODE_TYPES.get(type(syntax_node))
     if type_node:
         return type_node
@@ -950,22 +543,7 @@ def _type_from_literal(syntax_node: ast.expr) -> str | None:
 
 
 def _type_from_isinstance(syntax_node: ast.expr) -> str | None:
-    """Extract a type name from isinstance's second argument.
-
-    Return ``None`` for unions ``(int, str)`` (ambiguous type).
-
-    Parameters
-    ----------
-    syntax_node : ast.expr
-        The AST expression node to inspect, representing the second argument passed to isinstance().
-
-    Returns
-    -------
-    str | None
-        Returns the extracted type name as a string when the isinstance second argument is a simple name or attribute; returns
-        None for unions or other ambiguous expressions.
-
-    """
+    "Extract a type name from isinstance's second argument.\n\nReturn ``None`` for unions ``(int, str)`` (ambiguous type).\n\nParameters\n----------\n\nsyntax_node : ast.expr\n    The AST expression node to inspect, representing the second argument passed to isinstance()."
     if isinstance(syntax_node, ast.Name):
         return syntax_node.id
     if isinstance(syntax_node, ast.Attribute):
@@ -979,19 +557,7 @@ def _type_from_isinstance(syntax_node: ast.expr) -> str | None:
 
 
 def _index_functions_project(project_record: ProjectRecord) -> dict[str, FunctionRecord]:
-    """Index ``qualified_name -> FunctionRecord`` across the project.
-
-    Parameters
-    ----------
-    project_record : ProjectRecord
-        The project record containing the modules to scan for functions.
-
-    Returns
-    -------
-    dict[str, FunctionRecord]
-        A mapping of qualified_name to FunctionRecord for every function indexed from the project's modules.
-
-    """
+    'Index ``qualified_name -> FunctionRecord`` across the project.\n\nParameters\n----------'
     return {fn.qualified_name: fn for fn in iter_functions(project_record.modules)}
 
 
@@ -1000,52 +566,12 @@ _CATCH_ALL_TYPES: frozenset[str] = frozenset({"Exception", "BaseException"})
 
 
 def _is_caught(exc_type: str, caught: frozenset[str]) -> bool:
-    """Return True when an exception type is covered by the caller's except blocks.
-
-    Match exactly (no inheritance hierarchy; known false negatives). The ``"*"`` sentinel means bare except (catches everything).
-
-    Parameters
-    ----------
-    exc_type : str
-        The exception type string to check for coverage by the caught exception types.
-    caught : frozenset[str]
-        Set of exception type names covered by the caller's except blocks; may contain the '*' sentinel to represent a bare except
-        clause.
-
-    Returns
-    -------
-    bool
-        True if the exception type is exactly present in the caught set, or if the caught set contains the bare-except sentinel;
-        False otherwise.
-
-    """
+    'Return True when an exception type is covered by the caller\'s except blocks.\n\nMatch exactly (no inheritance hierarchy; known false negatives). The ``"*"`` sentinel means bare except (catches everything).\n\nParameters\n----------\n\nexc_type : str\n    The exception type string to check for coverage by the caught exception types.\n\ncaught : frozenset[str]\n    Set of exception type names covered by the caller\'s except blocks; may contain the \'*\' sentinel to represent a bare except\n    clause.'
     return exc_type in caught or "*" in caught
 
 
 def _is_caught_at(fn: FunctionRecord, exc_type: str, line: int, *, exception_type_resolved: bool = True) -> bool:
-    """Return whether an exception is caught at a specific source line.
-
-    Handler ranges are used when available. Older records may not contain a
-    range, in which case the handler remains applicable for compatibility.
-    A handler that re-raises does not absorb the exception.
-
-    Parameters
-    ----------
-    fn : FunctionRecord
-        Function containing the handlers.
-    exc_type : str
-        Exception type to match.
-    line : int
-        Source line where the exception is raised or the call is made.
-    exception_type_resolved : bool = True
-        Whether exact type matching is established; unresolved expressions are absorbed only by a bare handler.
-
-    Returns
-    -------
-    bool
-        True when a non-reraising handler covering ``line`` catches the type.
-
-    """
+    'Return whether an exception is caught at a specific source line.\n\nHandler ranges are used when available. Older records may not contain a\nrange, in which case the handler remains applicable for compatibility.\nA handler that re-raises does not absorb the exception.\n\nParameters\n----------\n\nexc_type : str\n    Exception type to match.\n\nline : int\n    Source line where the exception is raised or the call is made.\n\nexception_type_resolved : bool = True\n    Whether exact type matching is established; unresolved expressions are absorbed only by a bare handler.\n\nReturns\n-------\nbool\n    True when a non-reraising handler covering ``line`` catches the type.'
     for block in fn.except_blocks or []:
         if block.is_reraised:
             continue
@@ -1069,7 +595,7 @@ _ExceptionIdentity = tuple[str, str | None, bool, bool, str | None, Provenance, 
 def _exception_identity(
     exception: ExceptionRecord,
 ) -> _ExceptionIdentity:
-    """Return the stable identity used for propagated exception aggregation."""
+    'Return the stable identity used for propagated exception aggregation.'
     condition = exception.condition.expression if exception.condition is not None else None
     return (
         exception.exception_type,
@@ -1083,11 +609,7 @@ def _exception_identity(
 
 
 def exception_escapes(function_record: FunctionRecord, exception: ExceptionRecord) -> bool:
-    """Return whether an exception record escapes its owning function.
-
-    Propagated records already represent an exception that escaped the source
-    callable. Local records are checked against the owning function's handlers.
-    """
+    "Return whether an exception record escapes its owning function.\n\nPropagated records already represent an exception that escaped the source\ncallable. Local records are checked against the owning function's handlers."
     if exception.provenance is Provenance.CALLGRAPH_PROPAGATION:
         return True
     return not _is_caught_at(
@@ -1102,26 +624,7 @@ def _add_propagated_exception(
     existing: set[_ExceptionIdentity],
     depth: int,
 ) -> None:
-    """Add one propagated record without discarding source facts.
-
-    Conditions and literal messages are copied from the source record. The
-    caller line is used as the propagated record's location because no source
-    argument mapping exists at this stage.
-
-    Parameters
-    ----------
-    fn : FunctionRecord
-        The function record to which the propagated exception is added; it is mutated in place.
-    source : ExceptionRecord
-        Source exception record to propagate.
-    origin_line : int
-        Line number of the caller's callsite where the propagated exception becomes observable.
-    existing : set[_ExceptionIdentity]
-        Stable identities already recorded for the current caller.
-    depth : int
-        Minimum number of call edges from the caller to the originating local raise.
-
-    """
+    "Add one propagated record without discarding source facts.\n\nConditions and literal messages are copied from the source record. The\ncaller line is used as the propagated record's location because no source\nargument mapping exists at this stage.\n\nParameters\n----------\n\norigin_line : int\n    Line number of the caller's callsite where the propagated exception becomes observable."
     propagated = ExceptionRecord(
         exception_type=source.exception_type,
         message=source.message,
@@ -1149,39 +652,7 @@ def propagate_exceptions_via_callgraph(  # noqa: C901 - bounded paths, cycle che
     callgraph: dict[str, list[CallgraphEdge]],
     max_depth: int = _DEFAULT_MAX_DEPTH,
 ) -> None:
-    """Enrich ``FunctionRecord.exceptions`` through callgraph propagation.
-
-    For each function ``f``, walk local target_qnames up to ``max_depth`` edges
-    from a pre-propagation snapshot and add uncaught exceptions with:
-    - ``confidence = INFERRED_HIGH`` (updated on ``fn.exceptions_confidence``)
-    - ``provenance = CALLGRAPH_PROPAGATION`` (implicitly added here)
-
-    Rules:
-    - Consider only local target_qnames (``is_external = False``).
-    - Match exceptions and except blocks exactly (no Python hierarchy).
-    - A bare ``except`` (``caught_types = []``) stops propagation.
-    - Match a handler only when its ``try`` range covers the raise or call line.
-    - Preserve distinct conditions, messages, and local versus propagated provenance.
-    - Do not let a recursive path re-propagate the caller's own records.
-
-    Known limitations:
-    - Exceptions raised in lambdas or nested comprehensions in target_qname are
-      not captured by static extraction and are therefore not propagated.
-    - Exception inheritance beyond the built-in catch-all roots is not
-      considered.
-
-    Parameters
-    ----------
-    project_record : ProjectRecord
-        The project record whose function exception data will be enriched through callgraph propagation.
-    callgraph : dict[str, list[CallgraphEdge]]
-        Mapping from each caller function's qualified name to a list of CallgraphEdge objects representing outgoing call edges
-        from that caller to its callees.
-    max_depth : int
-        Maximum number of call edges to traverse. Zero retains local facts only.
-        Every escaping fact keeps its minimum call distance; caught exceptions and cyclic paths are excluded.
-
-    """
+    "Enrich ``FunctionRecord.exceptions`` through callgraph propagation.\n\nFor each function ``f``, walk local target_qnames up to ``max_depth`` edges\nfrom a pre-propagation snapshot and add uncaught exceptions with:\n- ``confidence = INFERRED_HIGH`` (updated on ``fn.exceptions_confidence``)\n- ``provenance = CALLGRAPH_PROPAGATION`` (implicitly added here)\n\nRules:\n- Consider only local target_qnames (``is_external = False``).\n- Match exceptions and except blocks exactly (no Python hierarchy).\n- A bare ``except`` (``caught_types = []``) stops propagation.\n- Match a handler only when its ``try`` range covers the raise or call line.\n- Preserve distinct conditions, messages, and local versus propagated provenance.\n- Do not let a recursive path re-propagate the caller's own records.\n\nKnown limitations:\n- Exceptions raised in lambdas or nested comprehensions in target_qname are\n  not captured by static extraction and are therefore not propagated.\n- Exception inheritance beyond the built-in catch-all roots is not\n  considered.\n\nParameters\n----------\n\nproject_record : ProjectRecord\n    The project record whose function exception data will be enriched through callgraph propagation.\n\ncallgraph : dict[str, list[CallgraphEdge]]\n    Mapping from each caller function's qualified name to a list of CallgraphEdge objects representing outgoing call edges\n    from that caller to its callees."
     if type(max_depth) is not int or max_depth < 0:
         message = "max_depth must be a non-negative integer."
         raise ValueError(message)
