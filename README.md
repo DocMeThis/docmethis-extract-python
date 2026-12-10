@@ -180,7 +180,7 @@ The broader inter-package surface in `docmethis_extract_python.api` also
 provides configuration loading, module extraction, callgraph construction,
 function iteration, import traversal and JSON serialization helpers.
 
-`serialize_project()` emits a JSON object with `schema_version = 5`.
+`serialize_project()` emits a JSON object with `schema_version = 6`.
 `deserialize_project_record()` reconstructs a `ProjectRecord` from that
 representation:
 
