@@ -903,7 +903,7 @@ def deserialize_project_record(data: dict[str, Any]) -> ProjectRecord:
 
 
 def iter_functions(modules: list[ModuleRecord]) -> Iterator[FunctionRecord]:
-    'Yield all FunctionRecords (module functions and class methods).\n\nParameters\n----------'
+    'Yield all lexical FunctionRecords, preserving separate property getter and setter records.\n\nParameters\n----------'
     for module in modules:
         yield from module.functions
         for class_ in module.classes:

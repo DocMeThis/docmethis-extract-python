@@ -122,7 +122,7 @@ def analyze_project(
 
 
 def apply_project_passes(project_record: ProjectRecord, *, exception_analysis_depth: int = 2) -> dict[str, list[CallgraphEdge]]:
-    'Apply the complete static enrichment pipeline and return its callgraph.\n\nParameters\n----------\n\nproject_record : ProjectRecord\n    The ProjectRecord instance to be processed by the static enrichment pipeline; the passes update it with derived data and\n    use it to build the callgraph.\n\nexception_analysis_depth : int\n    Maximum number of call edges followed for exception propagation. Zero keeps local facts only.\n\nReturns\n-------\ndict[str, list[CallgraphEdge]]\n    A dictionary mapping callgraph node identifiers to lists of CallgraphEdge objects representing the outgoing edges from\n    each node.'
+    'Recompute the complete static enrichment pipeline in place and return its callgraph.\n\nRun these passes for every project configuration, including restored raw modules.\nThey rebuild inherited and propagated facts; previous project results must own independent module records.\n\nParameters\n----------\n\nproject_record : ProjectRecord\n    The ProjectRecord instance to be processed by the static enrichment pipeline; the passes update it with derived data and\n    use it to build the callgraph.\n\nexception_analysis_depth : int\n    Maximum number of call edges followed for exception propagation. Zero keeps local facts only.\n\nReturns\n-------\ndict[str, list[CallgraphEdge]]\n    A dictionary mapping callgraph node identifiers to lists of CallgraphEdge objects representing the outgoing edges from\n    each node.'
     compute_project_percentiles(project_record)
     analyze_inheritance_project(project_record)
     callgraph = build_callgraph(project_record)

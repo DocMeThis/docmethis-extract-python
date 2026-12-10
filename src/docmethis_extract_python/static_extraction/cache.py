@@ -120,7 +120,7 @@ def is_cache_valid(source_path: Path, cache: dict[str, dict[str, Any]]) -> bool:
 
 
 def restore_module_from_cache(data_cache: dict[str, Any]) -> ModuleRecord:
-    'Rebuild a ModuleRecord from cached data.\n\nParameters\n----------'
+    'Rebuild a raw ModuleRecord; rerun project enrichment for the current project.\n\nParameters\n----------'
     record = deserialize_module_record(data_cache)
     record.from_cache = True
     return record
