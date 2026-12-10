@@ -289,7 +289,8 @@ class Parameter:
     annotation_raw : str
         MISSING_VALUE when unannotated
     default_value : str
-        MISSING_VALUE, SPECIAL_VALUE, or a literal (for example, "42", "None")
+        MISSING_VALUE means no default; SPECIAL_VALUE means a present opaque default.
+        Literal text such as "42" or "None" is a present default, not a missing value.
     kind : ParameterType
         Kind
     line_start : int | None
@@ -333,7 +334,7 @@ class Signature:
     Attributes
     ----------
     parameters : list[Parameter]
-        List of parameter records.
+        Declared parameters in source order, including implicit receivers; consumers derive their invocation view.
     return_annotation : str
         MISSING_VALUE when unannotated
     decorators : list[Decorator]
@@ -885,7 +886,7 @@ class FunctionRecord:
     Attributes
     ----------
     qualified_name : str
-        Qualified name
+        Qualified name; a property's getter and setter can share it and have distinct property_accessor roles.
     file_path : Path
         File path
     line_start : int
@@ -935,7 +936,7 @@ class FunctionRecord:
     return_value_status : ReturnValueStatus
         Whether a non-None value can be produced, independently of the annotation and normal-return status.
     exceptions : list[ExceptionRecord] | None
-        Exceptions
+        Collected local raises and propagated facts; local raises may be handled. None means facts were not populated.
     exceptions_confidence : Confidence
         Confidence of the ``exceptions`` field.
     except_blocks : list[ExceptBlock] | None
@@ -1950,7 +1951,7 @@ def deserialize_project_record(data: dict[str, Any]) -> ProjectRecord:
 
 
 def iter_functions(modules: list[ModuleRecord]) -> Iterator[FunctionRecord]:
-    """Yield all FunctionRecords (module functions and class methods).
+    """Yield all lexical FunctionRecords, preserving separate property getter and setter records.
 
     Parameters
     ----------

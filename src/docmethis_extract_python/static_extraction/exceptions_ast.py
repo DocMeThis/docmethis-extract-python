@@ -519,7 +519,7 @@ def extract_exceptions(
     """Extract raised exceptions and except blocks from a function body.
 
     Return a tuple ``(exceptions, except_blocks)``:
-    - ``exceptions``: explicit raises with type, optional message, and raised condition.
+    - ``exceptions``: explicit local raises, including handled raises, with type, message, and condition.
     - ``except_blocks``: handlers with caught types, reraise, and swallow state.
 
     Emit only explicit ``raise`` statements; do not speculate (DEC-007). Raises in nested functions are ignored.

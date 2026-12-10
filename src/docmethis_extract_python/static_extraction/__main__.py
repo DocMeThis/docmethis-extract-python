@@ -160,7 +160,10 @@ def analyze_project(
 
 
 def apply_project_passes(project_record: ProjectRecord, *, exception_analysis_depth: int = 2) -> dict[str, list[CallgraphEdge]]:
-    """Apply the complete static enrichment pipeline and return its callgraph.
+    """Recompute the complete static enrichment pipeline in place and return its callgraph.
+
+    Run these passes for every project configuration, including restored raw modules.
+    They rebuild inherited and propagated facts; previous project results must own independent module records.
 
     Parameters
     ----------

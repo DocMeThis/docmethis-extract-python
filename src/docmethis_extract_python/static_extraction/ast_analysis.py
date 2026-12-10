@@ -81,9 +81,9 @@ _IMPLICIT_PARAMETERS: frozenset[str] = frozenset({"self", "cls"})
 def _format_default_value(default: ast.expr | None) -> str:
     """Return the string representation of a parameter's default value.
 
-    - ``None``: ``MISSING_VALUE``
-    - Simple constant: literal representation (for example, ``"42"``, ``"None"``)
-    - Complex expression: ``SPECIAL_VALUE``
+    - Missing AST default: ``MISSING_VALUE``
+    - Simple constant: literal representation, including an explicit ``"None"``
+    - Complex expression: ``SPECIAL_VALUE``; a default is present even though its value is opaque
 
     Parameters
     ----------
@@ -213,7 +213,7 @@ def _extract_decorators(node: ast.FunctionDef | ast.AsyncFunctionDef) -> list[De
 
 
 def _build_signature(node: ast.FunctionDef | ast.AsyncFunctionDef) -> Signature:
-    """Build a function Signature from its AST node.
+    """Build the declared function Signature, retaining receiver parameters and parameter kinds.
 
     Parameters
     ----------

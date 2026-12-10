@@ -203,7 +203,7 @@ def is_cache_valid(source_path: Path, cache: dict[str, dict[str, Any]]) -> bool:
 
 
 def restore_module_from_cache(data_cache: dict[str, Any]) -> ModuleRecord:
-    """Rebuild a ModuleRecord from cached data.
+    """Rebuild a raw ModuleRecord; rerun project enrichment for the current project.
 
     Parameters
     ----------
