@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -24,6 +25,9 @@ def root_portion() -> Path:
 
 
 @pytest.fixture(scope="session")
-def result_portion() -> ProjectRecord:
+def result_portion(tmp_path_factory: pytest.TempPathFactory) -> ProjectRecord:
     """Analyze ``portion`` once per test session."""
-    return analyze_project(PORTION_PROJECT_PATH)
+    root = tmp_path_factory.mktemp("portion-project")
+    shutil.copytree(PORTION_PROJECT_PATH, root, dirs_exist_ok=True,
+                    ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache", ".docmethis_cache.json", ".coverage*"))
+    return analyze_project(root)
