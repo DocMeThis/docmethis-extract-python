@@ -84,11 +84,12 @@ def test_integration_tested_confidence(result_portion: ProjectRecord) -> None:
 
 
 def test_integration_untested_confidence(result_portion: ProjectRecord) -> None:
-    """Untested functions have test_coverage_confidence == ABSENT."""
+    """Functions without direct test links can still have dynamic coverage."""
     modules_prod = [m for m in result_portion.modules if not m.is_test and not m.is_stub]
     for fn in iter_functions(modules_prod):
         if fn.test_coverage is not None and not fn.test_coverage.is_directly_tested:
-            assert fn.test_coverage_confidence == Confidence.ABSENT
+            expected = Confidence.INFERRED_HIGH if fn.test_coverage.has_any_test else Confidence.ABSENT
+            assert fn.test_coverage_confidence == expected
 
 
 def test_integration_references_are_non_empty(result_portion: ProjectRecord) -> None:
