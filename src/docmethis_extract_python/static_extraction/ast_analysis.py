@@ -89,12 +89,14 @@ def _format_default_value(default: ast.expr | None) -> str:
     ----------
     default : ast.expr | None
         The AST node representing the parameter's default value, or None if the parameter has no default.
+    strict_defaults : bool, default=True
+        Require concrete literal defaults. An unresolved expression is classified as unavailable for invocation, like an absent
+        default.
 
-    Returns
-    -------
-    str
-        Returns a string representing the parameter default value: MISSING_VALUE if default is None, the literal representation if
-        it is a simple constant, or SPECIAL_VALUE for complex expressions.
+    Raises
+    ------
+    ValueError
+        If strict default validation encounters an expression that cannot be resolved to a literal.
 
     """
     if default is None:
@@ -111,6 +113,9 @@ def _extract_parameters(node: ast.FunctionDef | ast.AsyncFunctionDef) -> list[Pa
     ----------
     node : ast.FunctionDef | ast.AsyncFunctionDef
         The AST node of the function definition from which to extract parameters.
+    strict_defaults : bool, default=True
+        Classify non-variadic parameters as required unless they have an explicit literal default. Defaults represented by
+        SPECIAL_VALUE do not satisfy call requirements.
 
     Returns
     -------
@@ -219,6 +224,9 @@ def _build_signature(node: ast.FunctionDef | ast.AsyncFunctionDef) -> Signature:
     ----------
     node : ast.FunctionDef | ast.AsyncFunctionDef
         The AST node representing the function or async function definition from which to build the signature.
+    strict_defaults : bool, default=True
+        Build the strict invocation view, treating unresolved expression defaults as required arguments rather than usable
+        defaults.
 
     Returns
     -------
