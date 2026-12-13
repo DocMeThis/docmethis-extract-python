@@ -14,11 +14,16 @@ from __future__ import annotations
 
 import ast
 import builtins
+from importlib.util import resolve_name
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+    from pathlib import Path
 
+    from docmethis_extract_python.static_extraction.models import ModuleRecord
+
+from docmethis_extract_python.static_extraction.attribute_inventory import _DYNAMIC_NAMESPACES
 from docmethis_extract_python.static_extraction.models import ExceptBlock, ExceptionRecord, RaisedCondition
 from docmethis_extract_python.static_extraction.scopes import scope_bindings, walk_scope
 
@@ -61,13 +66,17 @@ def _builtin_exception_aliases(node: ast.AST) -> dict[str, str]:
     return {}
 
 
-def exception_type_bindings(node: ast.Module) -> dict[str, str]:
-    """Identify unshadowed builtins and simple local exception classes without executing project code.
+def exception_type_bindings(  # noqa: C901 - conservative class and import binding proofs.
+    node: ast.Module, *, imported_types: dict[str, str] | None = None
+) -> dict[str, str]:
+    """Identify unshadowed builtins, proven imports and simple local exception classes without executing project code.
 
     Parameters
     ----------
     node : ast.Module
         Module tree supplying namespace writes, imports and local exception classes.
+    imported_types : dict[str, str] | None
+        Proven project types available through explicit, unrenamed module-level imports.
 
     Returns
     -------
@@ -76,9 +85,19 @@ def exception_type_bindings(node: ast.Module) -> dict[str, str]:
 
     """
     bindings = scope_bindings(node.body)
+    imported_types = imported_types or {}
     if "*" in bindings:
         return {}
     known = {name: canonical for name, canonical in _BUILTIN_EXCEPTION_TYPES.items() if name not in bindings}
+    for statement in node.body:
+        if isinstance(statement, ast.ImportFrom):
+            for alias in statement.names:
+                if (
+                    alias.asname in (None, alias.name)
+                    and bindings.get(alias.name) == [statement]
+                    and alias.name in imported_types
+                ):
+                    known[alias.name] = imported_types[alias.name]
     for name, definitions in bindings.items():
         if len(definitions) != 1:
             continue
@@ -97,8 +116,11 @@ def exception_type_bindings(node: ast.Module) -> dict[str, str]:
         and not definition.decorator_list
         and not definition.keywords
         and "__new__" not in scope_bindings(definition.body)
+        and not {parameter.name for parameter in definition.type_params}.intersection(
+            ast.unparse(base).split(".")[0] for base in definition.bases
+        )
     ]
-    # ponytail: closed local/canonical builtin types only; resolve renamed aliases and factory returns when needed.
+    # ponytail: closed class bindings only; renamed aliases and factory returns remain unknown.
     while candidates:
         resolved = [
             definition
@@ -111,6 +133,63 @@ def exception_type_bindings(node: ast.Module) -> dict[str, str]:
             known[definition.name] = definition.name
             candidates.remove(definition)
     return known
+
+
+def _closed_exception_namespace(tree: ast.Module) -> bool:
+    """Respect the extraction visitor's module and class namespace barriers, without entering deferred bodies."""
+    future_annotations = any(
+        isinstance(statement, ast.ImportFrom)
+        and statement.module == "__future__"
+        and any(alias.name == "annotations" for alias in statement.names)
+        for statement in tree.body
+    )
+    pending: list[ast.Module | ast.ClassDef] = [tree]
+    while pending:
+        scope = pending.pop()
+        dynamic = _DYNAMIC_NAMESPACES if scope is tree else {"globals", "exec", "eval"}
+        for child in walk_scope(scope.body, include_annotations=not future_annotations):
+            if isinstance(child, ast.Name) and child.id in dynamic:
+                return False
+            if isinstance(child, ast.ClassDef):
+                pending.append(child)
+    return True
+
+
+def _project_exception_bindings(  # noqa: C901 - fixed-point import proof resolution.
+    modules: list[ModuleRecord], trees: dict[Path, ast.Module]
+) -> dict[str, dict[str, str]]:
+    """Prove explicit project imports and local subclasses to a fixed point using the callgraph's existing ASTs."""
+    sources = {
+        module.module_name: (module, trees[module.file_path])
+        for module in modules
+        if not module.is_stub and module.file_path in trees and _closed_exception_namespace(trees[module.file_path])
+    }
+    declared = {name: set(scope_bindings(tree.body)) for name, (_, tree) in sources.items()}
+    known: dict[str, dict[str, str]] = {}
+    # ponytail: scan imports to a fixed point; queue dependents if large import graphs dominate.
+    while True:
+        updated = {}
+        for name, (module, tree) in sources.items():
+            imported = {}
+            for statement in tree.body:
+                if not isinstance(statement, ast.ImportFrom):
+                    continue
+                target = statement.module or ""
+                if statement.level:
+                    package = name if module.file_path.stem == "__init__" else name.rpartition(".")[0]
+                    try:
+                        target = resolve_name("." * statement.level + target, package)
+                    except (ImportError, ValueError):
+                        continue
+                for alias in statement.names:
+                    if alias.asname in (None, alias.name) and alias.name in declared.get(target, ()):
+                        canonical = known.get(target, {}).get(alias.name)
+                        if canonical is not None:
+                            imported[alias.name] = canonical
+            updated[name] = exception_type_bindings(tree, imported_types=imported)
+        if updated == known:
+            return updated
+        known = updated
 
 
 # ---------------------------------------------------------------------------

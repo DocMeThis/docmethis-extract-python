@@ -157,6 +157,22 @@ Project passes respect caught exceptions and cycles and retain the minimum
 distance 0. Raw module caches are saved before enrichment; changing depths
 recomputes project passes while allowing reuse of unchanged raw modules.
 
+Project passes also refine `ExceptionRecord.exception_type_resolved` for explicit,
+unambiguous module-level `from ... import ...` bindings to exception classes in
+the analyzed project. Absolute and relative imports, unrenamed re-exports and
+subclasses distributed across modules are supported without executing application
+imports. The proof uses the existing callgraph ASTs and the same lexical-scope
+checks as local exception extraction, before exception propagation.
+
+Names shadowed by parameters, assignments or generic type parameters remain
+unresolved, as do external types, conditional or wildcard imports, renamed aliases,
+module-attribute lookups, factories and dynamically modified namespaces. Decorated
+classes, custom metaclasses and custom `__new__` definitions do not provide a closed
+class proof. A same-named class in another module is not sufficient evidence.
+Only existing local raise facts have their proof refined; messages, conditions,
+locations and previously propagated facts are preserved. Raw cache and JSON record
+formats are unchanged, and proofs are recomputed when project passes run.
+
 ## Extracted Model
 
 The inter-package API in `docmethis_extract_python.api` exposes the core record

@@ -27,6 +27,7 @@ import re
 from typing import TYPE_CHECKING, NamedTuple
 
 from docmethis_extract_python.static_extraction.ast_parser import parse_file_with_lines
+from docmethis_extract_python.static_extraction.exceptions_ast import _project_exception_bindings, extract_exceptions
 from docmethis_extract_python.static_extraction.models import (
     CallgraphEdge,
     ClassRecord,
@@ -36,6 +37,7 @@ from docmethis_extract_python.static_extraction.models import (
     MethodType,
     ModuleRecord,
     ProjectRecord,
+    Provenance,
     iter_functions,
     name_simple,
 )
@@ -93,6 +95,10 @@ class _CallgraphContext:
         Mapping of function qualified names to their function records.
     index_cls : dict[str, ClassRecord]
         Mapping of class qualified names to their class records.
+    exception_types : dict[str, str] | None
+        Proven module bindings used to refine existing local raises; None leaves the facts unchanged.
+    type_parameters : dict[int, frozenset[str]]
+        Enclosing class type parameters that shadow bindings at each function line.
 
     """
 
@@ -100,6 +106,8 @@ class _CallgraphContext:
     mapping: dict[str, str]
     index_fn: dict[str, FunctionRecord]
     index_cls: dict[str, ClassRecord]
+    exception_types: dict[str, str] | None = None
+    type_parameters: dict[int, frozenset[str]] = dataclasses.field(default_factory=dict)
 
 
 class _ResolveCallParams(NamedTuple):
@@ -952,7 +960,7 @@ def _collect_calls(
 # ---------------------------------------------------------------------------
 
 
-def _build_ast_index(tree: ast.Module) -> _AstIndex:
+def _build_ast_index(tree: ast.Module, *, type_parameters: dict[int, frozenset[str]] | None = None) -> _AstIndex:
     """Build a ``_AstKey(lineno, name) -> AST node`` index for a module.
 
     Index all functions definable outside a function body: top-level functions,
@@ -963,6 +971,8 @@ def _build_ast_index(tree: ast.Module) -> _AstIndex:
     ----------
     tree : ast.Module
         The AST module node whose top-level and control-block function definitions are indexed.
+    type_parameters : dict[int, frozenset[str]] | None
+        Optional output mapping of function lines to enclosing class type parameters that shadow module bindings.
 
     Returns
     -------
@@ -973,14 +983,18 @@ def _build_ast_index(tree: ast.Module) -> _AstIndex:
 
     """
     index: _AstIndex = {}
-    stack: list[ast.AST] = list(ast.iter_child_nodes(tree))
+    stack: list[tuple[ast.AST, frozenset[str]]] = [(child, frozenset()) for child in ast.iter_child_nodes(tree)]
     while stack:
-        node = stack.pop()
+        node, shadowed = stack.pop()
+        if isinstance(node, ast.ClassDef):
+            shadowed = shadowed | {parameter.name for parameter in node.type_params}
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             index[_AstKey(node.lineno, node.name)] = node
+            if type_parameters is not None:
+                type_parameters[node.lineno] = shadowed
             # Stop; do not recurse into the body (closures are not tracked).
         else:
-            stack.extend(ast.iter_child_nodes(node))
+            stack.extend((child, shadowed) for child in ast.iter_child_nodes(node))
     return index
 
 
@@ -1043,6 +1057,21 @@ def _process_function(
     if fn_node is None:
         callgraph[fn.qualified_name] = []
         return
+    if context.exception_types is not None and any(
+        exception.provenance is not Provenance.CALLGRAPH_PROPAGATION for exception in fn.exceptions or ()
+    ):
+        shadowed = context.type_parameters.get(fn.line_start, frozenset())
+        known = {name: canonical for name, canonical in context.exception_types.items() if name.split(".")[0] not in shadowed}
+        local, _ = extract_exceptions(fn_node, known_exception_types=known)
+        by_line = {exception.raise_line: exception for exception in local}
+        for exception in fn.exceptions or ():
+            observed = by_line.get(exception.raise_line)
+            if (
+                exception.provenance is not Provenance.CALLGRAPH_PROPAGATION
+                and observed is not None
+                and exception.exception_type == observed.exception_type
+            ):
+                exception.exception_type_resolved = observed.exception_type_resolved
     edges = _collect_calls(fn_node, fn, context)
     callgraph[fn.qualified_name] = edges
 
@@ -1113,14 +1142,23 @@ def _local_pass(
     )
 
     # Main pass: build the callgraph with resolved star imports.
+    exception_types = _project_exception_bindings(modules, trees)
     for module in modules:
         tree = trees.get(module.file_path)
         if tree is None:
             continue  # Already handled (unparseable file).
 
         mapping = _module_mapping(module, exports)
-        ast_index = _build_ast_index(tree)
-        context = _CallgraphContext(ast_index, mapping, index_fn, index_cls)
+        type_parameters = {}
+        ast_index = _build_ast_index(tree, type_parameters=type_parameters)
+        context = _CallgraphContext(
+            ast_index,
+            mapping,
+            index_fn,
+            index_cls,
+            exception_types=exception_types.get(module.module_name, {}) if not module.is_stub else None,
+            type_parameters=type_parameters,
+        )
 
         for fn in iter_functions([module]):
             _process_function(fn, context, callgraph)
@@ -1407,7 +1445,8 @@ def build_callgraph(
     """Build the complete project callgraph in two passes.
 
     1. Local pass: collect direct edges for each function by parsing AST files
-       and resolving call names.
+       and resolving call names. Refine existing local exception type proofs from
+       explicit project imports without removing propagated facts.
     2. Global pass: detect recursion, calculate depths, mark ``depth_exceeded``,
        and mutate ``FunctionRecord`` objects in place.
 
