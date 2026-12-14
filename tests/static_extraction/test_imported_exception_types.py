@@ -15,6 +15,23 @@ if TYPE_CHECKING:
 
 
 def _project(root: Path, modules: dict[str, str], *, write_cache: bool = False) -> api.ProjectRecord:
+    """Create a temporary project from source strings and analyze it without dynamic execution.
+
+    Parameters
+    ----------
+    root : Path
+        Temporary project directory.
+    modules : dict[str, str]
+        Relative module paths mapped to their source text.
+    write_cache : bool
+        Whether analysis may write its cache to the project.
+
+    Returns
+    -------
+    api.ProjectRecord
+        Static analysis of the supplied modules.
+
+    """
     for name, source in modules.items():
         path = root / name
         path.parent.mkdir(parents=True, exist_ok=True)

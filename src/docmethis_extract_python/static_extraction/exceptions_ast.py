@@ -136,7 +136,19 @@ def exception_type_bindings(  # noqa: C901 - conservative class and import bindi
 
 
 def _closed_exception_namespace(tree: ast.Module) -> bool:
-    """Respect the extraction visitor's module and class namespace barriers, without entering deferred bodies."""
+    """Respect the extraction visitor's namespace barriers without entering deferred bodies.
+
+    Parameters
+    ----------
+    tree : ast.Module
+        Parsed module whose namespace writes are checked.
+
+    Returns
+    -------
+    bool
+        Whether the module and its class scopes avoid namespace operations that make binding proofs unsafe.
+
+    """
     future_annotations = any(
         isinstance(statement, ast.ImportFrom)
         and statement.module == "__future__"
@@ -158,7 +170,21 @@ def _closed_exception_namespace(tree: ast.Module) -> bool:
 def _project_exception_bindings(  # noqa: C901 - fixed-point import proof resolution.
     modules: list[ModuleRecord], trees: dict[Path, ast.Module]
 ) -> dict[str, dict[str, str]]:
-    """Prove explicit project imports and local subclasses to a fixed point using the callgraph's existing ASTs."""
+    """Prove explicit project imports and local subclasses to a fixed point using the callgraph's existing ASTs.
+
+    Parameters
+    ----------
+    modules : list[ModuleRecord]
+        Project modules whose exception bindings are resolved.
+    trees : dict[Path, ast.Module]
+        Parsed source trees indexed by their physical path.
+
+    Returns
+    -------
+    dict[str, dict[str, str]]
+        Module names mapped to their proven exception names and canonical types.
+
+    """
     sources = {
         module.module_name: (module, trees[module.file_path])
         for module in modules
