@@ -292,13 +292,10 @@ class Parameter:
         Kind
     line_start : int | None
         Line start
-    required : bool
-        Legacy call-validation flag. True when the default is MISSING_VALUE or SPECIAL_VALUE: an unresolved expression is not an
-        available caller default. False for an explicit literal default or a variadic parameter.
-    has_usable_default : bool
-        Whether a concrete literal default is available for invocation. Both MISSING_VALUE and SPECIAL_VALUE mean that no usable
-        default is available.
 
+    default_value : str
+        The parameter's default value as a string, using MISSING_VALUE or SPECIAL_VALUE when no concrete literal is present, such
+        as "42" or "None".
     """
 
     name: str
@@ -342,10 +339,6 @@ class Signature:
         MISSING_VALUE when unannotated
     decorators : list[Decorator]
         Decorators
-    required_parameters : list[Parameter]
-        Non-variadic parameters without a usable literal default, including parameters whose default is SPECIAL_VALUE. These must
-        be supplied by the caller under strict default validation.
-
     """
 
     parameters: list[Parameter]

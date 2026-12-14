@@ -89,15 +89,12 @@ def _format_default_value(default: ast.expr | None) -> str:
     ----------
     default : ast.expr | None
         The AST node representing the parameter's default value, or None if the parameter has no default.
-    strict_defaults : bool, default=True
-        Require concrete literal defaults. An unresolved expression is classified as unavailable for invocation, like an absent
-        default.
 
-    Raises
-    ------
-    ValueError
-        If strict default validation encounters an expression that cannot be resolved to a literal.
-
+    Returns
+    -------
+    str
+        Returns MISSING_VALUE when the AST default is absent, ast.unparse of the node for a simple constant (including an explicit
+        None), and SPECIAL_VALUE for any other expression.
     """
     if default is None:
         return MISSING_VALUE
@@ -113,16 +110,12 @@ def _extract_parameters(node: ast.FunctionDef | ast.AsyncFunctionDef) -> list[Pa
     ----------
     node : ast.FunctionDef | ast.AsyncFunctionDef
         The AST node of the function definition from which to extract parameters.
-    strict_defaults : bool, default=True
-        Classify non-variadic parameters as required unless they have an explicit literal default. Defaults represented by
-        SPECIAL_VALUE do not satisfy call requirements.
 
     Returns
     -------
     list[Parameter]
         A list of Parameter objects representing the parameters extracted from the AST node, in the order they appear in the
         function signature.
-
     """
     args = node.args
     params: list[Parameter] = []
@@ -224,15 +217,11 @@ def _build_signature(node: ast.FunctionDef | ast.AsyncFunctionDef) -> Signature:
     ----------
     node : ast.FunctionDef | ast.AsyncFunctionDef
         The AST node representing the function or async function definition from which to build the signature.
-    strict_defaults : bool, default=True
-        Build the strict invocation view, treating unresolved expression defaults as required arguments rather than usable
-        defaults.
 
     Returns
     -------
     Signature
         A Signature object containing the extracted parameters, return annotation, and decorators from the given AST node.
-
     """
     return Signature(
         parameters=_extract_parameters(node),
